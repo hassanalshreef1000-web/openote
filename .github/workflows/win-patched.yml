@@ -1,0 +1,56 @@
+name: Windows patched build
+
+# Builds the wet-ink patch on a GitHub-hosted Windows runner so it can be
+# tested without installing Flutter, Visual Studio and Rust locally.
+on:
+  push:
+    branches: ['patched-build']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust/onote_core
+            rust/onote_text
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      - name: Drop the PDFium WASM module (desktop cannot run it)
+        run: dart run pdfrx:remove_wasm_modules
+
+      - name: Drop other packages' web-only assets
+        run: dart run tool/strip_web_assets.dart
+
+      - name: Build (Windows)
+        run: dart run tool/build_desktop.dart windows --release
+
+      - name: Subset the icon font
+        run: dart run tool/shake_icons.dart
+
+      - name: Zip the build
+        shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "${{ github.workspace }}\openote-patched-windows.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openote-patched-windows
+          path: ${{ github.workspace }}\openote-patched-windows.zip
+          retention-days: 7

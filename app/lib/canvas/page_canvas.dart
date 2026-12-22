@@ -2026,18 +2026,60 @@ class _PageCanvasState extends State<PageCanvas> {
                               child: CustomPaint(
                                 size: Size.zero,
                                 painter: InkPainter(visibleStrokes,
-                                    wet: _wet,
                                     moving: movingStrokes,
                                     movingOffset: app.dragOffset,
-                                    // Per-point repaint without widget rebuild,
-                                    // for wet ink and for a drag alike.
-                                    repaint: Listenable.merge(
-                                        [_wetTick, app.dragOffset]),
+                                    // Only a drag repaints this layer. The wet
+                                    // stroke lives one layer up, so a pen sample
+                                    // no longer re-draws every committed stroke
+                                    // on the page. See the layer below.
+                                    repaint: app.dragOffset,
                                     // Theme default for "auto" strokes: dark
                                     // ink on light pages, light ink on dark.
                                     autoColor: context.surfaces.textStrong,
                                     // …except where the page is not what is
                                     // underneath. See [InkPainter.overDocument].
+                                    documentRects: app.documentRects,
+                                    overDocument: OnoteColors.inkOnDocument),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // **The wet stroke, on a layer of its own.**
+                        //
+                        // The reported symptom: handwriting that lags and does
+                        // not feel smooth. Everything above was already
+                        // tuned — no `setState` per sample (`_wetTick`), and
+                        // solved outlines cached per `Stroke` object — but all
+                        // of it shared ONE `InkPainter` with the wet stroke,
+                        // and one painter is one layer. So a repaint for a
+                        // single new pen point re-issued a `drawPath` for every
+                        // committed stroke on the page: a lecture page of
+                        // handwriting is hundreds of filled antialiased paths,
+                        // and that raster work is what the pen was waiting on.
+                        //
+                        // Splitting the wet stroke out means a sample now costs
+                        // one path, and the committed ink underneath is rastered
+                        // once and left alone until something actually changes it
+                        // (a stroke committed, a block dragged, a zoom).
+                        //
+                        // Last in the stack, so it still paints over everything,
+                        // and fed the same `autoColor`/`documentRects`/
+                        // `overDocument` as the layer below — the wet stroke is
+                        // part of the same stroke it will become on the lift, so
+                        // it must not change colour halfway through.
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size.zero,
+                                painter: InkPainter(const <Stroke>[],
+                                    wet: _wet,
+                                    // Per-point repaint without a widget
+                                    // rebuild: this is the whole wet path.
+                                    repaint: _wetTick,
+                                    autoColor: context.surfaces.textStrong,
                                     documentRects: app.documentRects,
                                     overDocument: OnoteColors.inkOnDocument),
                               ),
