@@ -4,7 +4,7 @@ name: Windows patched build
 # tested without installing Flutter, Visual Studio and Rust locally.
 on:
   push:
-    branches: ['patched-build']
+    branches: ['patched-build', 'patched-build-dev']
   workflow_dispatch:
 
 permissions:
