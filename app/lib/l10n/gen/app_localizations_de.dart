@@ -4720,6 +4720,12 @@ class LDe extends L {
   String get settingsFullScreenHint => 'Blendet den Fensterrahmen aus. F11 ebenso.';
 
   @override
+  String get settingsPerfOverlay => 'Bildzeiten anzeigen';
+
+  @override
+  String get settingsPerfOverlayHint => 'Bildzeiten auf dem Schirm, für einen Bericht.';
+
+  @override
   String get kmToolbar => 'Werkzeugleiste ein- oder ausblenden';
 
   @override

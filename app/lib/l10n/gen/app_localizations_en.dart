@@ -4669,6 +4669,12 @@ class LEn extends L {
   String get settingsFullScreenHint => 'Hide the window\'s frame. F11 does the same.';
 
   @override
+  String get settingsPerfOverlay => 'Show frame times';
+
+  @override
+  String get settingsPerfOverlayHint => 'On-screen timings for a lag report. Off costs nothing.';
+
+  @override
   String get kmToolbar => 'Show or hide the toolbar';
 
   @override

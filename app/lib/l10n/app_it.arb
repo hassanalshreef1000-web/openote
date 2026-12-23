@@ -1722,5 +1722,13 @@
   "backupNone": "Ancora nessun backup su questo dispositivo.",
   "backupRestoreTitle": "Ripristina «{name}»",
   "backupRestoreNote": "Torna come un nuovo blocco appunti. Nient’altro cambia.",
-  "oneNoteSignInNote": "Gli account di scuola e lavoro di solito richiedono prima l’autorizzazione del loro reparto IT."
+  "oneNoteSignInNote": "Gli account di scuola e lavoro di solito richiedono prima l’autorizzazione del loro reparto IT.",
+  "settingsPerfOverlay": "Mostra i tempi dei fotogrammi",
+  "@settingsPerfOverlay": {
+    "description": "Impostazioni, Aspetto: mostra i tempi dei fotogrammi, così una segnalazione di lentezza porta dei numeri."
+  },
+  "settingsPerfOverlayHint": "Tempi sullo schermo, per una segnalazione.",
+  "@settingsPerfOverlayHint": {
+    "description": "Impostazioni, Aspetto: mostra i tempi dei fotogrammi, così una segnalazione di lentezza porta dei numeri."
+  }
 }

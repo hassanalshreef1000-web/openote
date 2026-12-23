@@ -4700,6 +4700,12 @@ class LPt extends L {
   String get settingsFullScreenHint => 'Esconde a moldura da janela. F11 também.';
 
   @override
+  String get settingsPerfOverlay => 'Mostrar tempos de fotograma';
+
+  @override
+  String get settingsPerfOverlayHint => 'Tempos no ecrã, para um relatório.';
+
+  @override
   String get kmToolbar => 'Mostrar ou ocultar a barra';
 
   @override

@@ -20,6 +20,7 @@ import '../canvas/ink_shapes.dart';
 import '../core/engine.dart';
 import '../core/ids.dart';
 import '../core/onote_ffi.dart';
+import '../core/perf_probe.dart';
 import '../core/secret_store.dart';
 import '../core/open_target.dart'
     show isOpenoteWorkingCopy, notebookFolderNamedBy;
@@ -6891,6 +6892,22 @@ class AppState extends ChangeNotifier
 
   void toggleFullScreen() => unawaited(setFullScreen(!fullScreen));
 
+  /// **Frame times, on screen, when somebody asks for them.**
+  ///
+  /// Off by default and free when off: `core/perf_probe.dart` checks one bool
+  /// per timed section and nothing else, and no file is written unless the
+  /// readout is switched on. This exists so a report of "it lags" can come
+  /// back as numbers from the machine that lags, without an instrumented
+  /// build: Settings ▸ Appearance ▸ Show frame times.
+  bool perfOverlay = false;
+  void setPerfOverlay(bool v) {
+    if (v == perfOverlay) return;
+    perfOverlay = v;
+    _repo.setSetting('perfOverlay', v);
+    PerfProbe.setRuntime(v);
+    notifyListeners();
+  }
+
   /// **Hold the pen still to erase** (issue #34): a pen held still on the
   /// page for a moment, before it has moved, becomes the eraser until it is
   /// lifted. On by default; Settings ▸ Pen and touch turns it off.
@@ -9609,6 +9626,8 @@ class AppState extends ChangeNotifier
       barDock = BarDock.values.asNameMap()[bd] ?? barDock;
     }
     barHidden = _repo.getSetting('barHidden') == true;
+    perfOverlay = _repo.getSetting('perfOverlay') == true;
+    if (perfOverlay) PerfProbe.setRuntime(true);
     final hte = _repo.getSetting('holdToErase');
     if (hte is bool) holdToErase = hte;
     final td = _repo.getSetting('touchDrawing') as String?;

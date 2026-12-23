@@ -26,6 +26,7 @@ import 'onboarding.dart';
 import 'open_notice_dialog.dart';
 import 'planner_panel.dart';
 import 'phone_shell.dart';
+import 'perf_overlay.dart';
 import 'command_faces.dart' show WordCount;
 import 'review_panel.dart';
 import 'side_panel.dart';
@@ -1573,7 +1574,14 @@ class _AppShellState extends State<AppShell> {
       },
       child: Actions(
         actions: _blockTextActions(),
-        child: _shell(context),
+        child: Stack(
+          children: [
+            _shell(context),
+            // Frame times, when Settings ▸ Appearance has them switched on.
+            // Above everything and taking no pointers (see [PerfOverlay]).
+            if (app.perfOverlay) const PerfOverlay(),
+          ],
+        ),
       ),
     );
   }

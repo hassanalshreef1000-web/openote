@@ -1722,5 +1722,13 @@
   "backupNone": "Ainda não há cópias de segurança neste dispositivo.",
   "backupRestoreTitle": "Restaurar «{name}»",
   "backupRestoreNote": "Volta como um novo bloco de anotações. Nada mais muda.",
-  "oneNoteSignInNote": "As contas escolares e de trabalho costumam precisar primeiro da autorização da sua equipa de informática."
+  "oneNoteSignInNote": "As contas escolares e de trabalho costumam precisar primeiro da autorização da sua equipa de informática.",
+  "settingsPerfOverlay": "Mostrar tempos de fotograma",
+  "@settingsPerfOverlay": {
+    "description": "Definições, Aparência: mostra os tempos de fotograma para que um relatório de lentidão traga números."
+  },
+  "settingsPerfOverlayHint": "Tempos no ecrã, para um relatório.",
+  "@settingsPerfOverlayHint": {
+    "description": "Definições, Aparência: mostra os tempos de fotograma para que um relatório de lentidão traga números."
+  }
 }

@@ -8841,5 +8841,13 @@
   "oneNoteSignInNote": "School and work accounts usually need their IT team to allow Openote first.",
   "@oneNoteSignInNote": {
     "description": "Small print on the Microsoft sign-in import route: a school or work account usually cannot be used."
+  },
+  "settingsPerfOverlay": "Show frame times",
+  "@settingsPerfOverlay": {
+    "description": "Settings, Appearance: shows frame times on screen so a lag report can come with numbers."
+  },
+  "settingsPerfOverlayHint": "On-screen timings for a lag report. Off costs nothing.",
+  "@settingsPerfOverlayHint": {
+    "description": "Settings, Appearance: shows frame times on screen so a lag report can come with numbers."
   }
 }

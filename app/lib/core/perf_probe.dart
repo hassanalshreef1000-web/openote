@@ -29,6 +29,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/scheduler.dart';
 
 import 'perf_sink_native.dart'
@@ -36,6 +38,11 @@ import 'perf_sink_native.dart'
 
 /// True only in a build given `--dart-define=OPENOTE_PERF=1`.
 const bool kPerfProbe = bool.fromEnvironment('OPENOTE_PERF');
+
+/// Whether this run measures: the build's own answer, or the switch in
+/// Settings ▸ Appearance, which is how a person turns the readout on to send
+/// numbers back without a special installer.
+var _runtime = false;
 
 /// A running total for one section.
 class _Section {
@@ -67,12 +74,32 @@ abstract final class PerfProbe {
   static int _frames = 0;
   static final List<String> _lines = [];
 
-  /// Whether this build measures anything at all.
-  static bool get enabled => kPerfProbe;
+  /// Whether this run measures anything at all.
+  static bool get enabled => kPerfProbe || _runtime;
 
-  /// Begin measuring. A no-op unless the build asked for it.
+  /// What the readout says, or null when nothing has been measured yet. A
+  /// notifier rather than a callback so the overlay rebuilds when the roll-up
+  /// changes (twice a second), never per frame.
+  static final ValueNotifier<String?> readout = ValueNotifier<String?>(null);
+
+  /// Turn measuring on or off while the app runs. On starts the timings
+  /// callback and the two-second roll-up; off stops both, and the readout
+  /// clears.
+  static void setRuntime(bool on) {
+    if (on == _runtime) return;
+    _runtime = on;
+    if (on) {
+      start();
+    } else {
+      stop();
+      readout.value = null;
+    }
+  }
+
+  /// Begin measuring. A no-op unless this build or this run asked for it.
   static void start() {
-    if (!kPerfProbe) return;
+    if (!enabled) return;
+    if (_flush != null) return;
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
     _flush = Timer.periodic(const Duration(seconds: 2), (_) => _write());
   }
@@ -101,7 +128,7 @@ abstract final class PerfProbe {
   /// purpose: no closure is allocated at the call site, so a normal build pays
   /// one null check per call and nothing else.
   static Stopwatch? mark(String section) {
-    if (!kPerfProbe) return null;
+    if (!enabled) return null;
     return Stopwatch()..start();
   }
 
@@ -125,6 +152,18 @@ abstract final class PerfProbe {
     _frames = 0;
     final stamp = DateTime.now().toIso8601String();
     _lines.add('[$stamp] ${lines.join(' | ')}');
+    // The overlay's words, before anything is written anywhere: a readout is
+    // useful even where there is no file to write (the web), and the person
+    // watching it is looking at the screen, not at a log.
+    readout.value = lines.join('\n');
+    // **A readout is not a log.** Only a build that was compiled to measure
+    // (the instrumented one) writes to disk; switched on from Settings, the
+    // numbers exist for as long as somebody is looking at them, and nothing
+    // is left behind on the person's machine.
+    if (!kPerfProbe) {
+      _lines.clear();
+      return;
+    }
     final path = _path ??= await sink.openPerfLog();
     if (path == null) {
       _lines.clear();

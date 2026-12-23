@@ -4718,6 +4718,12 @@ class LFr extends L {
   String get settingsFullScreenHint => 'Cache le cadre de la fenêtre. F11 aussi.';
 
   @override
+  String get settingsPerfOverlay => 'Afficher les durées d’image';
+
+  @override
+  String get settingsPerfOverlayHint => 'Durées à l’écran, pour un rapport.';
+
+  @override
   String get kmToolbar => 'Afficher ou masquer la barre d’outils';
 
   @override

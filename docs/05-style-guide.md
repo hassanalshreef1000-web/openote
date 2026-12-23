@@ -729,6 +729,8 @@ in landscape.
   and monitor it came from. It is a window mode, not a preference: the app
   always opens with its frame.
 
+- **Frame times** *(added 24 December 2026)*. Settings ▸ Appearance has a switch that puts the engine's own build and raster times, plus the ink layers and the page background, in the corner of the screen, rolled up twice a second. It exists so a report of "it lags" can come with numbers from the machine that lags without an instrumented build. Off it costs one bool check per timed section and writes nothing; it is never on by default, and it is not a diagnostics build: the same installer carries it.
+
 ## 7e. Indicators: badges, counters and progress *(added 2026-08-05 — normative)*
 
 **Badges** — a count on a toggle (cards due, items today). `caption` weight

@@ -4713,6 +4713,12 @@ class LIt extends L {
   String get settingsFullScreenHint => 'Nasconde la cornice della finestra. F11 uguale.';
 
   @override
+  String get settingsPerfOverlay => 'Mostra i tempi dei fotogrammi';
+
+  @override
+  String get settingsPerfOverlayHint => 'Tempi sullo schermo, per una segnalazione.';
+
+  @override
   String get kmToolbar => 'Mostra o nascondi la barra';
 
   @override

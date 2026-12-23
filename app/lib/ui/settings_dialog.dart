@@ -425,6 +425,19 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               ),
               hint: l.settingsFullScreenHint,
             ),
+            // **Frame times, for a report of "it lags".** The numbers that used
+            // to need an instrumented installer: the engine's own build and
+            // raster times, plus the ink layers and the page background. Off,
+            // it is one bool check per timed section and nothing is written;
+            // on, it is a small readout in the corner (see `PerfOverlay`).
+            _row(
+              l.settingsPerfOverlay,
+              Switch(
+                value: app.perfOverlay,
+                onChanged: app.setPerfOverlay,
+              ),
+              hint: l.settingsPerfOverlayHint,
+            ),
           ],
         _Group.writing => [
             _row(l.settingsSpellCheck,

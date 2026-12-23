@@ -4704,6 +4704,12 @@ class LEs extends L {
   String get settingsFullScreenHint => 'Oculta el marco de la ventana. F11 igual.';
 
   @override
+  String get settingsPerfOverlay => 'Mostrar tiempos de fotograma';
+
+  @override
+  String get settingsPerfOverlayHint => 'Tiempos en pantalla para un informe.';
+
+  @override
   String get kmToolbar => 'Mostrar u ocultar la barra';
 
   @override

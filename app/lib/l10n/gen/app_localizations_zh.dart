@@ -4469,6 +4469,12 @@ class LZh extends L {
   String get settingsFullScreenHint => '隐藏标题栏和窗口边框，让页面铺满屏幕。按 F11 在任何地方都能切换。';
 
   @override
+  String get settingsPerfOverlay => '显示帧时间';
+
+  @override
+  String get settingsPerfOverlayHint => '在屏幕上显示耗时，便于反馈卡顿。';
+
+  @override
   String get kmToolbar => '显示或隐藏工具栏';
 
   @override

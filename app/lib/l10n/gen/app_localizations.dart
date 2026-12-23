@@ -7333,6 +7333,18 @@ abstract class L {
   /// **'Hide the title bar and the window's frame so the page fills the screen. F11 does the same from anywhere.'**
   String get settingsFullScreenHint;
 
+  /// Settings, Appearance: shows frame times on screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Show frame times'**
+  String get settingsPerfOverlay;
+
+  /// Settings, Appearance: what the frame-time readout is for.
+  ///
+  /// In en, this message translates to:
+  /// **'On-screen timings for a lag report. Off costs nothing.'**
+  String get settingsPerfOverlayHint;
+
   /// Shortcut list: the chord that shows and hides the toolbar.
   ///
   /// In en, this message translates to:

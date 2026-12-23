@@ -1722,5 +1722,13 @@
   "backupNone": "Aucune sauvegarde sur cet appareil pour l’instant.",
   "backupRestoreTitle": "Restaurer « {name} »",
   "backupRestoreNote": "Il revient comme un nouveau bloc-notes. Rien d’autre ne change.",
-  "oneNoteSignInNote": "Les comptes scolaires et professionnels doivent généralement d’abord être autorisés par leur service informatique."
+  "oneNoteSignInNote": "Les comptes scolaires et professionnels doivent généralement d’abord être autorisés par leur service informatique.",
+  "settingsPerfOverlay": "Afficher les durées d’image",
+  "@settingsPerfOverlay": {
+    "description": "Réglages, Apparence : affiche les durées d’image pour qu’un signalement de lenteur arrive avec des chiffres."
+  },
+  "settingsPerfOverlayHint": "Durées à l’écran, pour un rapport.",
+  "@settingsPerfOverlayHint": {
+    "description": "Réglages, Apparence : affiche les durées d’image pour qu’un signalement de lenteur arrive avec des chiffres."
+  }
 }
