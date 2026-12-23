@@ -44,6 +44,32 @@ void main() {
         reason: 'and it carries on past the page edge to the slack');
   });
 
+  test('the sideways bar travels exactly as far as the page can', () {
+    // The horizontal scroll bar is the instrument for sideways position, and it
+    // must not offer a journey the clamp refuses — nor hide when there is one.
+    final c = CanvasController()
+      ..viewport = const Size(1920, 900)
+      ..pageSize = const Size(1100, 1400);
+
+    // 1100 wide, of which 160 must stay on screen.
+    expect(c.horizontalTravel, 1100 - CanvasController.panMinVisible);
+
+    // Dragging the thumb to its far end is the same journey as dragging the
+    // page: it lands on the clamp, not past it.
+    c.panBy(Offset(-c.horizontalTravel, 0));
+    expect(c.offset.dx, CanvasController.panMinVisible - 1100);
+    c.panBy(Offset(-c.horizontalTravel, 0));
+    expect(c.offset.dx, CanvasController.panMinVisible - 1100,
+        reason: 'the far end of the bar is the far end of the page');
+
+    // A page narrower than the sliver has nowhere to go, so the bar is not
+    // drawn at all.
+    final narrow = CanvasController()
+      ..viewport = const Size(1920, 900)
+      ..pageSize = const Size(120, 900);
+    expect(narrow.horizontalTravel, 0);
+  });
+
   test('vertical clamping is untouched', () {
     final c = CanvasController()
       ..viewport = const Size(1200, 900)

@@ -154,6 +154,20 @@ class CanvasController extends ChangeNotifier {
   /// The page still grows to whatever is written out there — `pageSize` follows
   /// the content — so ink placed beside the page widens the page rather than
   /// sitting on nothing.
+  /// **How far the page can travel sideways**, in screen px: the width of the
+  /// range [clampToPage] enforces, and therefore the range the horizontal
+  /// scroll bar drags through. Zero when the page is no wider than the sliver
+  /// that must stay on screen, which is when the bar has nothing to say.
+  ///
+  /// One number, asked in one place, so the bar and the clamp behind the drag
+  /// cannot disagree about how far there is to go.
+  double get horizontalTravel {
+    final ps = pageSize;
+    if (ps == null) return 0;
+    final contentW = ps.width * scale;
+    return math.max(0.0, contentW - math.min(panMinVisible, contentW));
+  }
+
   void clampToPage() {
     final ps = pageSize;
     if (ps == null || viewport == Size.zero) return;

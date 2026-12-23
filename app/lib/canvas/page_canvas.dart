@@ -1827,6 +1827,11 @@ class _PageCanvasState extends State<PageCanvas> {
   bool _scrollbarHover = false;
   bool _scrollbarDrag = false;
 
+  /// The sideways bar's own two states, kept apart from the vertical one's so
+  /// resting the mouse on one does not light up the other.
+  bool _hScrollbarHover = false;
+  bool _hScrollbarDrag = false;
+
   /// Screen-space vertical scroll bar, present only when the page is taller
   /// than the viewport at the current zoom. Built inside the canvas's
   /// AnimatedBuilder, so it tracks every pan and zoom without its own state.
@@ -1943,87 +1948,182 @@ class _PageCanvasState extends State<PageCanvas> {
     ];
   }
 
+  /// **Two bars: the page's height and its width.**
+  ///
+  /// The vertical one has always been here — "there is also no scroll bar for
+  /// the page". The horizontal one was asked for after the page learned to
+  /// travel sideways: *"there is no horizontal slider… he wants a horizontal
+  /// scrollbar along the bottom edge of the canvas that he can drag to move
+  /// sideways, like the vertical one he already has."*
+  ///
+  /// Each appears only when there is somewhere to go. Sideways that is
+  /// [CanvasController.panMinVisible]'s doing: the page may travel left until
+  /// only a sliver of it is left on screen, so the bar's range is exactly that
+  /// travel and cannot disagree with the clamp behind the drag.
   List<Widget> _scrollBar(BuildContext context, bool dark) {
     final vp = controller.viewport;
     final ps = controller.pageSize;
     if (ps == null || vp == Size.zero) return const [];
-    final docH = ps.height * controller.scale;
-    final scrollable = docH - vp.height;
-    if (scrollable <= 1) return const [];
 
     const margin = 4.0;
-    final trackH = vp.height - margin * 2;
-    final thumbH = (trackH * vp.height / docH).clamp(48.0, trackH);
-    final range = trackH - thumbH;
-    if (range <= 0) return const [];
-    final progress = (-controller.offset.dy / scrollable).clamp(0.0, 1.0);
-    final live = _scrollbarDrag || _scrollbarHover;
+    /// The strip either bar takes from the page edge — the width every other
+    /// app's scroll bar already takes.
+    const strip = 12.0;
 
-    void jumpTo(double localY) {
-      final p = ((localY - margin - thumbH / 2) / range).clamp(0.0, 1.0);
-      controller.panBy(Offset(0, -p * scrollable - controller.offset.dy));
-    }
+    final docH = ps.height * controller.scale;
+    final scrollableY = docH - vp.height;
+    final showsY = scrollableY > 1;
+    final docW = ps.width * controller.scale;
+    final scrollableX = controller.horizontalTravel;
+    final showsX = scrollableX > 1;
+    if (!showsY && !showsX) return const [];
 
-    return [
-      // The track: click to jump, drag to scroll. Kept narrow so the strip
-      // it takes from the page edge is the width every other app's scroll
-      // bar already takes.
-      Positioned(
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: 12,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _scrollbarHover = true),
-          onExit: (_) => setState(() => _scrollbarHover = false),
-          child: Listener(
-            // CLAIM the pointer, exactly as a block does. The canvas's
-            // select-mode handler is a raw Listener, not a gesture-arena
-            // participant — the GestureDetector below winning its arena
-            // means nothing to it, so a drag on the track was ALSO a
-            // pending→marquee on the canvas: "it draws up a box behind it
-            // as it goes up".
-            onPointerDown: (e) => app.claimedPointers.add(e.pointer),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (d) => jumpTo(d.localPosition.dy),
-              onVerticalDragStart: (_) =>
-                  setState(() => _scrollbarDrag = true),
-              onVerticalDragUpdate: (d) => controller.panBy(
-                  Offset(0, -d.delta.dy * scrollable / range)),
-              onVerticalDragEnd: (_) =>
-                  setState(() => _scrollbarDrag = false),
-              onVerticalDragCancel: () =>
-                  setState(() => _scrollbarDrag = false),
-              child: Container(
-                color: context.surfaces.border
-                    .withValues(alpha: live ? .55 : .35),
+    final out = <Widget>[];
+
+    if (showsY) {
+      final trackH = vp.height - margin * 2;
+      final thumbH = (trackH * vp.height / docH).clamp(48.0, trackH);
+      final range = trackH - thumbH;
+      if (range > 0) {
+        final progress = (-controller.offset.dy / scrollableY).clamp(0.0, 1.0);
+        final live = _scrollbarDrag || _scrollbarHover;
+
+        void jumpTo(double localY) {
+          final p = ((localY - margin - thumbH / 2) / range).clamp(0.0, 1.0);
+          controller.panBy(Offset(0, -p * scrollableY - controller.offset.dy));
+        }
+
+        out.add(
+          // The track: click to jump, drag to scroll. Kept narrow so the strip
+          // it takes from the page edge is the width every other app's scroll
+          // bar already takes.
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: strip,
+            child: MouseRegion(
+              onEnter: (_) => setState(() => _scrollbarHover = true),
+              onExit: (_) => setState(() => _scrollbarHover = false),
+              child: Listener(
+                // CLAIM the pointer, exactly as a block does. The canvas's
+                // select-mode handler is a raw Listener, not a gesture-arena
+                // participant — the GestureDetector below winning its arena
+                // means nothing to it, so a drag on the track was ALSO a
+                // pending→marquee on the canvas: "it draws up a box behind it
+                // as it goes up".
+                onPointerDown: (e) => app.claimedPointers.add(e.pointer),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => jumpTo(d.localPosition.dy),
+                  onVerticalDragStart: (_) =>
+                      setState(() => _scrollbarDrag = true),
+                  onVerticalDragUpdate: (d) => controller.panBy(
+                      Offset(0, -d.delta.dy * scrollableY / range)),
+                  onVerticalDragEnd: (_) =>
+                      setState(() => _scrollbarDrag = false),
+                  onVerticalDragCancel: () =>
+                      setState(() => _scrollbarDrag = false),
+                  child: Container(
+                    color: context.surfaces.border
+                        .withValues(alpha: live ? .55 : .35),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
-      Positioned(
-        right: 2,
-        top: margin + progress * range,
-        child: IgnorePointer(
-          // The track above owns the gestures; the thumb is the indicator —
-          // brighter under the mouse, primary while dragging, so consuming
-          // the pointer LOOKS like consuming the pointer.
-          child: Container(
-            width: 8,
-            height: thumbH,
-            decoration: BoxDecoration(
-              color: _scrollbarDrag
-                  ? Theme.of(context).colorScheme.primary
-                  : (context.surfaces.textSecondary)
-                      .withValues(alpha: _scrollbarHover ? .85 : .55),
-              borderRadius: BorderRadius.circular(4),
+        );
+        out.add(Positioned(
+          right: 2,
+          top: margin + progress * range,
+          child: IgnorePointer(
+            // The track above owns the gestures; the thumb is the indicator —
+            // brighter under the mouse, primary while dragging, so consuming
+            // the pointer LOOKS like consuming the pointer.
+            child: Container(
+              width: 8,
+              height: thumbH,
+              decoration: BoxDecoration(
+                color: _scrollbarDrag
+                    ? Theme.of(context).colorScheme.primary
+                    : (context.surfaces.textSecondary)
+                        .withValues(alpha: _scrollbarHover ? .85 : .55),
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
           ),
-        ),
-      ),
-    ];
+        ));
+      }
+    }
+
+    if (showsX) {
+      // Stops short of the vertical strip rather than crossing it, so the two
+      // never fight over the corner.
+      final trackW = vp.width - margin * 2 - (showsY ? strip : 0);
+      final thumbW = (trackW * vp.width / docW).clamp(48.0, trackW);
+      final range = trackW - thumbW;
+      if (range > 0) {
+        final progress = (-controller.offset.dx / scrollableX).clamp(0.0, 1.0);
+        final live = _hScrollbarDrag || _hScrollbarHover;
+
+        void jumpTo(double localX) {
+          final p = ((localX - margin - thumbW / 2) / range).clamp(0.0, 1.0);
+          controller.panBy(Offset(-p * scrollableX - controller.offset.dx, 0));
+        }
+
+        out.add(Positioned(
+          left: 0,
+          right: showsY ? strip : 0,
+          bottom: 0,
+          height: strip,
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hScrollbarHover = true),
+            onExit: (_) => setState(() => _hScrollbarHover = false),
+            child: Listener(
+              // The same claim the vertical track makes, for the same reason:
+              // without it a drag along the bottom edge also drew a marquee on
+              // the page behind it.
+              onPointerDown: (e) => app.claimedPointers.add(e.pointer),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => jumpTo(d.localPosition.dx),
+                onHorizontalDragStart: (_) =>
+                    setState(() => _hScrollbarDrag = true),
+                onHorizontalDragUpdate: (d) => controller.panBy(
+                    Offset(-d.delta.dx * scrollableX / range, 0)),
+                onHorizontalDragEnd: (_) =>
+                    setState(() => _hScrollbarDrag = false),
+                onHorizontalDragCancel: () =>
+                    setState(() => _hScrollbarDrag = false),
+                child: Container(
+                  color: context.surfaces.border
+                      .withValues(alpha: live ? .55 : .35),
+                ),
+              ),
+            ),
+          ),
+        ));
+        out.add(Positioned(
+          left: margin + progress * range,
+          bottom: 2,
+          child: IgnorePointer(
+            child: Container(
+              width: thumbW,
+              height: 8,
+              decoration: BoxDecoration(
+                color: _hScrollbarDrag
+                    ? Theme.of(context).colorScheme.primary
+                    : (context.surfaces.textSecondary)
+                        .withValues(alpha: _hScrollbarHover ? .85 : .55),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        ));
+      }
+    }
+
+    return out;
   }
 
   // ── Wheel / trackpad ────────────────────────────────────────────────────
