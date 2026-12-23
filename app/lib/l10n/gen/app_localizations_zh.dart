@@ -4454,6 +4454,27 @@ class LZh extends L {
   String get settingsBarDockHint => '保持现状，位于页面上方；或沿某一边竖排。放在侧面会占用一列宽度，把高度还给页面。较窄的窗口仍然把工具栏放在底部。';
 
   @override
+  String get barShowToolbar => '显示工具栏';
+
+  @override
+  String get settingsShowToolbar => '显示工具栏';
+
+  @override
+  String get settingsShowToolbarHint => '收起工具栏，把空间还给页面。工具栏原来那一侧会留一条细边，点击即可恢复。';
+
+  @override
+  String get settingsFullScreen => '全屏';
+
+  @override
+  String get settingsFullScreenHint => '隐藏标题栏和窗口边框，让页面铺满屏幕。按 F11 在任何地方都能切换。';
+
+  @override
+  String get kmToolbar => '显示或隐藏工具栏';
+
+  @override
+  String get kmFullScreen => '全屏';
+
+  @override
   String get menuPin => '固定';
 
   @override

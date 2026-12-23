@@ -7303,6 +7303,48 @@ abstract class L {
   /// **'Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.'**
   String get settingsBarDockHint;
 
+  /// Tooltip on the thin strip a hidden toolbar leaves at its edge.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the toolbar'**
+  String get barShowToolbar;
+
+  /// Settings, Appearance: whether the toolbar is shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the toolbar'**
+  String get settingsShowToolbar;
+
+  /// Settings, Appearance: what hiding the toolbar does, and how to bring it back.
+  ///
+  /// In en, this message translates to:
+  /// **'Put the bar away and give the page the room. The thin strip at the edge it left from brings it back.'**
+  String get settingsShowToolbarHint;
+
+  /// Settings, Appearance: full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get settingsFullScreen;
+
+  /// Settings, Appearance: what full screen does, and the key for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the title bar and the window's frame so the page fills the screen. F11 does the same from anywhere.'**
+  String get settingsFullScreenHint;
+
+  /// Shortcut list: the chord that shows and hides the toolbar.
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the toolbar'**
+  String get kmToolbar;
+
+  /// Shortcut list: the key that toggles full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get kmFullScreen;
+
   /// Right-click on a box: stop it moving when the pen or mouse brushes it.
   ///
   /// In en, this message translates to:

@@ -4654,6 +4654,27 @@ class LEn extends L {
   String get settingsBarDockHint => 'Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.';
 
   @override
+  String get barShowToolbar => 'Show the toolbar';
+
+  @override
+  String get settingsShowToolbar => 'Show the toolbar';
+
+  @override
+  String get settingsShowToolbarHint => 'Put the bar away and give the page the room. The thin strip at the edge it left from brings it back.';
+
+  @override
+  String get settingsFullScreen => 'Full screen';
+
+  @override
+  String get settingsFullScreenHint => 'Hide the title bar and the window\'s frame so the page fills the screen. F11 does the same from anywhere.';
+
+  @override
+  String get kmToolbar => 'Show or hide the toolbar';
+
+  @override
+  String get kmFullScreen => 'Full screen';
+
+  @override
   String get menuPin => 'Pin';
 
   @override

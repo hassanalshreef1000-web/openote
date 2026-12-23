@@ -403,6 +403,28 @@ class _SettingsDialogState extends State<_SettingsDialog> {
               ),
               hint: l.settingsBarDockHint,
             ),
+            // **Showing the toolbar at all.** The same switch Ctrl+Shift+B
+            // throws: hidden, the bar leaves a thin handle at the edge it left
+            // from, so this is a choice rather than a one-way door.
+            _row(
+              l.settingsShowToolbar,
+              Switch(
+                value: !app.barHidden,
+                onChanged: (on) => app.setBarHidden(!on),
+              ),
+              hint: l.settingsShowToolbarHint,
+            ),
+            // **Full screen** (F11). Here rather than on the bar because it is
+            // about the window, not the page — and the window is what this
+            // page is for.
+            _row(
+              l.settingsFullScreen,
+              Switch(
+                value: app.fullScreen,
+                onChanged: app.setFullScreen,
+              ),
+              hint: l.settingsFullScreenHint,
+            ),
           ],
         _Group.writing => [
             _row(l.settingsSpellCheck,

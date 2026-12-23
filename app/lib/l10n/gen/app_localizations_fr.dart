@@ -4703,6 +4703,27 @@ class LFr extends L {
   String get settingsBarDockHint => 'Comme maintenant, au-dessus de la page, ou en barre verticale sur un bord. Sur le côté, elle prend une colonne et rend sa hauteur à la page. Les fenêtres étroites gardent la barre en bas.';
 
   @override
+  String get barShowToolbar => 'Afficher la barre d’outils';
+
+  @override
+  String get settingsShowToolbar => 'Afficher la barre d’outils';
+
+  @override
+  String get settingsShowToolbarHint => 'Range la barre et laisse la place à la page. La fine bande sur le bord qu’elle a quitté la ramène.';
+
+  @override
+  String get settingsFullScreen => 'Plein écran';
+
+  @override
+  String get settingsFullScreenHint => 'Cache la barre de titre et le cadre de la fenêtre pour que la page remplisse l’écran. F11 fait la même chose de partout.';
+
+  @override
+  String get kmToolbar => 'Afficher ou masquer la barre d’outils';
+
+  @override
+  String get kmFullScreen => 'Plein écran';
+
+  @override
   String get menuPin => 'Épingler';
 
   @override

@@ -4685,6 +4685,27 @@ class LPt extends L {
   String get settingsBarDockHint => 'Como agora, acima da página, ou como barra vertical numa borda. De lado ocupa uma coluna e devolve a altura à página. As janelas estreitas mantêm a barra em baixo.';
 
   @override
+  String get barShowToolbar => 'Mostrar a barra';
+
+  @override
+  String get settingsShowToolbar => 'Mostrar a barra';
+
+  @override
+  String get settingsShowToolbarHint => 'Esconde a barra e deixa o espaço à página. A faixa fina na borda de onde saiu traz a barra de volta.';
+
+  @override
+  String get settingsFullScreen => 'Ecrã inteiro';
+
+  @override
+  String get settingsFullScreenHint => 'Esconde a barra de título e a moldura da janela para a página encher o ecrã. F11 faz o mesmo em qualquer lugar.';
+
+  @override
+  String get kmToolbar => 'Mostrar ou ocultar a barra';
+
+  @override
+  String get kmFullScreen => 'Ecrã inteiro';
+
+  @override
   String get menuPin => 'Fixar';
 
   @override

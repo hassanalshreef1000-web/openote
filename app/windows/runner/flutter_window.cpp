@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "window_mode.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -27,6 +28,11 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   pen_buttons_ =
       std::make_unique<PenButtons>(flutter_controller_->engine()->messenger());
+  // Full screen (F11): the window's own frame, which only native code can
+  // change — see window_mode.h.
+  window_mode_ =
+      std::make_unique<WindowMode>(flutter_controller_->engine()->messenger());
+  window_mode_->SetTarget(GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   // **Onto the VIEW's window, not this one.** The engine's own source says
   // "the view owns the child window", and Win32 sends pointer messages to the
@@ -47,6 +53,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  window_mode_ = nullptr;
   pen_buttons_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

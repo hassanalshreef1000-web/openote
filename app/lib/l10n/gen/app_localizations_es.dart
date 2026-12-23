@@ -4689,6 +4689,27 @@ class LEs extends L {
   String get settingsBarDockHint => 'Como ahora, encima de la página, o como barra vertical en un borde. A un lado ocupa una columna y devuelve a la página su altura. Las ventanas estrechas mantienen la barra abajo.';
 
   @override
+  String get barShowToolbar => 'Mostrar la barra';
+
+  @override
+  String get settingsShowToolbar => 'Mostrar la barra';
+
+  @override
+  String get settingsShowToolbarHint => 'Oculta la barra y deja el espacio a la página. La franja fina del borde del que salió la devuelve.';
+
+  @override
+  String get settingsFullScreen => 'Pantalla completa';
+
+  @override
+  String get settingsFullScreenHint => 'Oculta la barra de título y el marco de la ventana para que la página llene la pantalla. F11 hace lo mismo desde cualquier sitio.';
+
+  @override
+  String get kmToolbar => 'Mostrar u ocultar la barra';
+
+  @override
+  String get kmFullScreen => 'Pantalla completa';
+
+  @override
   String get menuPin => 'Fijar';
 
   @override

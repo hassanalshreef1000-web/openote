@@ -87,6 +87,7 @@ import '../sync/device_seq.dart';
 import '../sync/folder_bridge.dart';
 import '../sync/folder_publish.dart';
 import '../sync/folder_watch.dart';
+import '../core/window_mode.dart' as window_mode;
 import '../sync/saf_folder.dart';
 import '../sync/op.dart';
 import '../sync/op_log.dart';
@@ -6858,6 +6859,38 @@ class AppState extends ChangeNotifier
     notifyListeners();
   }
 
+  /// **The toolbar put away.** Hidden, it gives the page the row (or the
+  /// column) it was taking; a thin handle stays at the edge it left from, so it
+  /// is never out of reach.
+  ///
+  /// Remembered like [barDock], and independent of it: showing it again puts it
+  /// back where it was docked.
+  bool barHidden = false;
+  void setBarHidden(bool v) {
+    if (v == barHidden) return;
+    barHidden = v;
+    _repo.setSetting('barHidden', v);
+    notifyListeners();
+  }
+
+  void toggleBarHidden() => setBarHidden(!barHidden);
+
+  /// **The window's frame gone**: no title bar, no Windows chrome, the page on
+  /// the whole screen. The app's own layout is untouched — the sidebar and the
+  /// bar keep whatever state they were left in.
+  ///
+  /// Not saved: a window mode is where you are this minute, not a preference.
+  /// The app always opens with its frame.
+  bool fullScreen = false;
+  Future<void> setFullScreen(bool v) async {
+    if (v == fullScreen) return;
+    fullScreen = v;
+    notifyListeners();
+    await window_mode.setFullScreen(v);
+  }
+
+  void toggleFullScreen() => unawaited(setFullScreen(!fullScreen));
+
   /// **Hold the pen still to erase** (issue #34): a pen held still on the
   /// page for a moment, before it has moved, becomes the eraser until it is
   /// lifted. On by default; Settings ▸ Pen and touch turns it off.
@@ -9575,6 +9608,7 @@ class AppState extends ChangeNotifier
     if (bd != null) {
       barDock = BarDock.values.asNameMap()[bd] ?? barDock;
     }
+    barHidden = _repo.getSetting('barHidden') == true;
     final hte = _repo.getSetting('holdToErase');
     if (hte is bool) holdToErase = hte;
     final td = _repo.getSetting('touchDrawing') as String?;

@@ -4698,6 +4698,27 @@ class LIt extends L {
   String get settingsBarDockHint => 'Come ora, sopra la pagina, oppure come barra verticale su un bordo. Di lato occupa una colonna e restituisce alla pagina la sua altezza. Le finestre strette tengono la barra in basso.';
 
   @override
+  String get barShowToolbar => 'Mostra la barra';
+
+  @override
+  String get settingsShowToolbar => 'Mostra la barra';
+
+  @override
+  String get settingsShowToolbarHint => 'Nasconde la barra e lascia lo spazio alla pagina. La striscia sottile sul bordo da cui è uscita la riporta indietro.';
+
+  @override
+  String get settingsFullScreen => 'Schermo intero';
+
+  @override
+  String get settingsFullScreenHint => 'Nasconde la barra del titolo e la cornice della finestra così la pagina riempie lo schermo. F11 fa lo stesso da qualsiasi punto.';
+
+  @override
+  String get kmToolbar => 'Mostra o nascondi la barra';
+
+  @override
+  String get kmFullScreen => 'Schermo intero';
+
+  @override
   String get menuPin => 'Fissa';
 
   @override

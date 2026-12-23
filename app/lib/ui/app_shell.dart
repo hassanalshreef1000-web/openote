@@ -82,6 +82,10 @@ class _AppShellState extends State<AppShell> {
   /// clear-selection below it.
   bool _shortcutsOpen = false;
 
+  /// Whether the pointer is resting on a hidden toolbar's handle. Only the
+  /// handle's own colour depends on it.
+  bool _barHandleHover = false;
+
   @override
   void initState() {
     super.initState();
@@ -527,6 +531,18 @@ class _AppShellState extends State<AppShell> {
       return _cycleRegion(shift ? -1 : 1);
     }
 
+    // **F11 — full screen**, the key every app uses for it, and the one a
+    // tablet's keyboard has. Before the typing early-return for the same reason
+    // as F6 and F7: no text field types a character for it, and wanting the
+    // frame out of the way is exactly what you want while writing in a box.
+    if (k == LogicalKeyboardKey.f11 &&
+        !ctrl &&
+        !shift &&
+        !HardwareKeyboard.instance.isAltPressed) {
+      app.toggleFullScreen();
+      return true;
+    }
+
     // F7 — Review writing, Word's own key for it. Before the typing
     // early-return for the same reason as F6: it is for stepping out of the
     // box you are in. Nothing happens, and the key is left alone, for anyone
@@ -598,6 +614,13 @@ class _AppShellState extends State<AppShell> {
       if (k == LogicalKeyboardKey.tab) return _cycleSection(shift ? -1 : 1);
       if (k == LogicalKeyboardKey.backslash) {
         app.toggleNavCollapsed();
+        return true;
+      }
+      // **Ctrl+Shift+B — the toolbar in and out.** Beside the sidebar's own
+      // chord, because they are the two things that take room from the page.
+      // Shift, so Ctrl+B still means bold wherever a box has the keyboard.
+      if (k == LogicalKeyboardKey.keyB && shift) {
+        app.toggleBarHidden();
         return true;
       }
       // Ctrl+N — a new page beside the one you are on. OneNote's chord, and
@@ -1020,6 +1043,44 @@ class _AppShellState extends State<AppShell> {
   /// line you are reading. It is drawn only for keyboard navigation and
   /// cleared by the next click — the rule the web's `:focus-visible` follows,
   /// because a permanent outline around whatever you last clicked is noise.
+  /// **The strip that stands in for a hidden toolbar.**
+  ///
+  /// Eight pixels at the edge the bar left from: the whole width of the window
+  /// in band form, the whole height of the column when docked. Clicking
+  /// anywhere along it puts the bar back, which is deliberate — an edge is the
+  /// one target a pointer can be flung at and always hit (§7d), and a hidden
+  /// toolbar must never be a thing somebody has to hunt for.
+  Widget _barHandle(BuildContext context) {
+    final l = L.of(context);
+    final vertical = app.barDock.vertical;
+    final hovered = _barHandleHover;
+    return Tooltip(
+      message: l.barShowToolbar,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _barHandleHover = true),
+        onExit: (_) => setState(() => _barHandleHover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => app.setBarHidden(false),
+          child: Container(
+            key: const ValueKey('bar-handle'),
+            width: vertical ? 8 : double.infinity,
+            height: vertical ? double.infinity : 8,
+            decoration: BoxDecoration(
+              color: hovered
+                  ? Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: .35)
+                  : Theme.of(context).dividerColor,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _regionWrap(_Region r, Widget child) {
     var marked = r == _Region.page
         ? child // the canvas already owns _canvasFocus, one node one Focus
@@ -1581,7 +1642,11 @@ class _AppShellState extends State<AppShell> {
                 // whole point of it. Everything else in the column — the find
                 // bar, the breadcrumb, the canvas, the status bar — stays
                 // together beside it, so the page is never split in two.
-                final bar = _regionWrap(_Region.toolbar, CommandBar(app: app));
+                // Put away, the bar leaves a handle at the edge it left
+                // from rather than nothing at all — see [_barHandle].
+                final bar = app.barHidden
+                    ? _barHandle(context)
+                    : _regionWrap(_Region.toolbar, CommandBar(app: app));
                 final body = <Widget>[
                   // **No third band.** The page controls it carried are the
                   // Page tab now, and the equation palette borrows the command

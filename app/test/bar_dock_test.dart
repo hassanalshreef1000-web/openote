@@ -140,6 +140,44 @@ void main() {
     expect(repo.getSetting('barDock'), 'right');
   });
 
+  testWidgets('the bar can be put away, and its handle brings it back',
+      (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    await shell(t, const Size(1400, 900));
+    expect(find.byType(CommandBar), findsOneWidget);
+
+    app.setBarHidden(true);
+    await settle(t, frames: 8);
+    // Gone, and the page has the row back.
+    expect(find.byType(CommandBar), findsNothing);
+    final handle = find.byKey(const ValueKey('bar-handle'));
+    expect(handle, findsOneWidget);
+    // The handle is the edge itself: the full width of the window, a few
+    // pixels deep, so it is impossible to miss.
+    final rect = t.getRect(handle);
+    expect(rect.width, greaterThan(800));
+    expect(rect.height, closeTo(8, 1));
+
+    // A click anywhere along it puts the bar back, where it was.
+    await t.tap(handle);
+    await settle(t, frames: 8);
+    expect(find.byType(CommandBar), findsOneWidget);
+    expect(app.barHidden, isFalse);
+    expect(repo.getSetting('barHidden'), isFalse);
+  });
+
+  testWidgets('a docked bar that is hidden leaves a handle on its own edge',
+      (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    await shell(t, const Size(1400, 900));
+    app.setBarDock(BarDock.left);
+    app.setBarHidden(true);
+    await settle(t, frames: 8);
+    final rect = t.getRect(find.byKey(const ValueKey('bar-handle')));
+    expect(rect.width, closeTo(8, 1));
+    expect(rect.height, greaterThan(300), reason: 'a column, not a band');
+  });
+
   testWidgets('a phone-sized window keeps the bar at the bottom either way',
       (t) async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');

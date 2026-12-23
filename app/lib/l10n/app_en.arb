@@ -6162,6 +6162,34 @@
   "@settingsBarDockHint": {
     "description": "Settings, Appearance: what the toolbar position choice does."
   },
+  "barShowToolbar": "Show the toolbar",
+  "@barShowToolbar": {
+    "description": "Tooltip on the thin strip a hidden toolbar leaves at its edge."
+  },
+  "settingsShowToolbar": "Show the toolbar",
+  "@settingsShowToolbar": {
+    "description": "Settings, Appearance: whether the toolbar is shown."
+  },
+  "settingsShowToolbarHint": "Put the bar away and give the page the room. The thin strip at the edge it left from brings it back.",
+  "@settingsShowToolbarHint": {
+    "description": "Settings, Appearance: what hiding the toolbar does, and how to bring it back."
+  },
+  "settingsFullScreen": "Full screen",
+  "@settingsFullScreen": {
+    "description": "Settings, Appearance: full screen."
+  },
+  "settingsFullScreenHint": "Hide the title bar and the window's frame so the page fills the screen. F11 does the same from anywhere.",
+  "@settingsFullScreenHint": {
+    "description": "Settings, Appearance: what full screen does, and the key for it."
+  },
+  "kmToolbar": "Show or hide the toolbar",
+  "@kmToolbar": {
+    "description": "Shortcut list: the chord that shows and hides the toolbar."
+  },
+  "kmFullScreen": "Full screen",
+  "@kmFullScreen": {
+    "description": "Shortcut list: the key that toggles full screen."
+  },
   "menuPin": "Pin",
   "@menuPin": {
     "description": "Right-click on a box: stop it moving when the pen or mouse brushes it."

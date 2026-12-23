@@ -712,6 +712,23 @@ in landscape.
   controls the band offers for the same tab — see §7a.2c for the one difference,
   which is the form a control takes, not the control.
 
+**The bar can be put away, and the window's frame too** *(added 23 December
+2026)*. Two separate things, both asked for by the owner in the same breath:
+
+- **Hiding the toolbar** gives the page the row (or the column) it was taking.
+  The toggle is Settings ▸ Appearance and **Ctrl+Shift+B**, and the choice is
+  remembered like the dock position. Hidden, the bar leaves an **8px handle at
+  the edge it left from** — the whole width of the window in band form, the
+  whole height of the column when docked — and a click anywhere along it brings
+  the bar back where it was docked. A hidden toolbar is never something to hunt
+  for: the edge is the one target a pointer cannot miss.
+- **Full screen** (F11, or Settings ▸ Appearance) takes away the title bar and
+  the window's frame, so the page has the whole screen. **The app's own layout
+  is untouched**: the sidebar and the bar keep whatever state they were left in,
+  and nothing moves. Leaving full screen returns the window to the size, place
+  and monitor it came from. It is a window mode, not a preference: the app
+  always opens with its frame.
+
 ## 7e. Indicators: badges, counters and progress *(added 2026-08-05 — normative)*
 
 **Badges** — a count on a toggle (cards due, items today). `caption` weight
@@ -1014,6 +1031,7 @@ One name for each thing, in every string. "Not" lists the words the name replace
 |---|---|---|
 | **Toolbar** | The bar with tabs **Home, Insert, Draw, Page**. Across the top by default; it can be docked to an edge — see **Toolbar position** | ribbon |
 | **Toolbar position** | Where the toolbar sits: **As it is now** (the band above the page), **Left edge**, **Right edge** | dock, bar side, orientation |
+| **Full screen** | The page on the whole screen, with the title bar and the window's frame gone. F11 | fullscreen, immersive, presentation mode |
 | **Sidebar** | The left side: notebooks, sections and pages | navigator, section list |
 | **Panel** | The right side: **Study, Planner, Tags, Outline, Links** | side panel |
 | **Notebooks** | The screen that lists and manages notebooks | notebook manager |
