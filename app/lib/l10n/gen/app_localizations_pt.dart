@@ -4667,6 +4667,24 @@ class LPt extends L {
   String get barMore => 'Mais';
 
   @override
+  String get barDockAsIsNow => 'Como agora';
+
+  @override
+  String get barDockLeft => 'Borda esquerda';
+
+  @override
+  String get barDockRight => 'Borda direita';
+
+  @override
+  String get barDockMenu => 'Posição da barra';
+
+  @override
+  String get settingsBarDock => 'Posição da barra';
+
+  @override
+  String get settingsBarDockHint => 'Como agora, acima da página, ou como barra vertical numa borda. De lado ocupa uma coluna e devolve a altura à página. As janelas estreitas mantêm a barra em baixo.';
+
+  @override
   String get menuPin => 'Fixar';
 
   @override

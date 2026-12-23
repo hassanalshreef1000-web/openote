@@ -82,6 +82,19 @@ extension EraserModeLabel on EraserMode {
       };
 }
 
+/// Where the toolbar sits, in the reader's language.
+///
+/// One set of words for both ways of choosing it — the menu on the bar and the
+/// row in Settings ▸ Appearance — so the same position cannot be called two
+/// things in two places.
+extension BarDockLabel on BarDock {
+  String label(L l) => switch (this) {
+        BarDock.asIsNow => l.barDockAsIsNow,
+        BarDock.left => l.barDockLeft,
+        BarDock.right => l.barDockRight,
+      };
+}
+
 /// The name, plus what Shift does to THIS shape: on the button's tooltip,
 /// because nobody discovers a modifier key on their own and a tooltip is where
 /// they look when they wonder.

@@ -4671,6 +4671,24 @@ class LEs extends L {
   String get barMore => 'Más';
 
   @override
+  String get barDockAsIsNow => 'Como ahora';
+
+  @override
+  String get barDockLeft => 'Borde izquierdo';
+
+  @override
+  String get barDockRight => 'Borde derecho';
+
+  @override
+  String get barDockMenu => 'Posición de la barra';
+
+  @override
+  String get settingsBarDock => 'Posición de la barra';
+
+  @override
+  String get settingsBarDockHint => 'Como ahora, encima de la página, o como barra vertical en un borde. A un lado ocupa una columna y devuelve a la página su altura. Las ventanas estrechas mantienen la barra abajo.';
+
+  @override
   String get menuPin => 'Fijar';
 
   @override

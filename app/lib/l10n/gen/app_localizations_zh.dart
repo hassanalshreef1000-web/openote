@@ -4436,6 +4436,24 @@ class LZh extends L {
   String get barMore => '更多';
 
   @override
+  String get barDockAsIsNow => '保持现状';
+
+  @override
+  String get barDockLeft => '左边缘';
+
+  @override
+  String get barDockRight => '右边缘';
+
+  @override
+  String get barDockMenu => '工具栏位置';
+
+  @override
+  String get settingsBarDock => '工具栏位置';
+
+  @override
+  String get settingsBarDockHint => '保持现状，位于页面上方；或沿某一边竖排。放在侧面会占用一列宽度，把高度还给页面。较窄的窗口仍然把工具栏放在底部。';
+
+  @override
   String get menuPin => '固定';
 
   @override

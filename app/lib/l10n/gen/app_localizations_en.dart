@@ -4636,6 +4636,24 @@ class LEn extends L {
   String get barMore => 'More';
 
   @override
+  String get barDockAsIsNow => 'As it is now';
+
+  @override
+  String get barDockLeft => 'Left edge';
+
+  @override
+  String get barDockRight => 'Right edge';
+
+  @override
+  String get barDockMenu => 'Toolbar position';
+
+  @override
+  String get settingsBarDock => 'Toolbar position';
+
+  @override
+  String get settingsBarDockHint => 'Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.';
+
+  @override
   String get menuPin => 'Pin';
 
   @override

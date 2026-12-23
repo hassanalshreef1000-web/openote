@@ -4685,6 +4685,24 @@ class LFr extends L {
   String get barMore => 'Plus';
 
   @override
+  String get barDockAsIsNow => 'Comme maintenant';
+
+  @override
+  String get barDockLeft => 'Bord gauche';
+
+  @override
+  String get barDockRight => 'Bord droit';
+
+  @override
+  String get barDockMenu => 'Position de la barre d’outils';
+
+  @override
+  String get settingsBarDock => 'Position de la barre d’outils';
+
+  @override
+  String get settingsBarDockHint => 'Comme maintenant, au-dessus de la page, ou en barre verticale sur un bord. Sur le côté, elle prend une colonne et rend sa hauteur à la page. Les fenêtres étroites gardent la barre en bas.';
+
+  @override
   String get menuPin => 'Épingler';
 
   @override

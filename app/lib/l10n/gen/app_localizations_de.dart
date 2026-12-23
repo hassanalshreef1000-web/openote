@@ -4687,6 +4687,24 @@ class LDe extends L {
   String get barMore => 'Mehr';
 
   @override
+  String get barDockAsIsNow => 'Wie bisher';
+
+  @override
+  String get barDockLeft => 'Linker Rand';
+
+  @override
+  String get barDockRight => 'Rechter Rand';
+
+  @override
+  String get barDockMenu => 'Position der Werkzeugleiste';
+
+  @override
+  String get settingsBarDock => 'Position der Werkzeugleiste';
+
+  @override
+  String get settingsBarDockHint => 'Wie bisher über der Seite oder als senkrechte Leiste an einem Rand. Seitlich nimmt die Leiste eine Spalte ein und gibt der Seite ihre Höhe zurück. Schmale Fenster behalten die Leiste unten.';
+
+  @override
   String get menuPin => 'Anheften';
 
   @override

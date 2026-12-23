@@ -4680,6 +4680,24 @@ class LIt extends L {
   String get barMore => 'Altro';
 
   @override
+  String get barDockAsIsNow => 'Come ora';
+
+  @override
+  String get barDockLeft => 'Bordo sinistro';
+
+  @override
+  String get barDockRight => 'Bordo destro';
+
+  @override
+  String get barDockMenu => 'Posizione della barra';
+
+  @override
+  String get settingsBarDock => 'Posizione della barra';
+
+  @override
+  String get settingsBarDockHint => 'Come ora, sopra la pagina, oppure come barra verticale su un bordo. Di lato occupa una colonna e restituisce alla pagina la sua altezza. Le finestre strette tengono la barra in basso.';
+
+  @override
   String get menuPin => 'Fissa';
 
   @override

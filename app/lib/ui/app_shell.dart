@@ -1569,17 +1569,27 @@ class _AppShellState extends State<AppShell> {
                 // the canvas and any panel share, so that is the width asked:
                 // a wide window with the navigator open and a narrow one with
                 // it folded can leave the same room. See [_placedPanel].
-                final placed = _placedPanel(page, room: size.maxWidth);
-                return Column(
-                  children: [
-                    _regionWrap(_Region.toolbar, CommandBar(app: app)),
-                    // **No third band.** The page controls it carried are
-                    // the Page tab now, and the equation palette borrows the
-                    // command row — see `command_faces.dart`. What that band
-                    // existed to protect is untouched: the chrome is ONE
-                    // height in every state of the app, so the canvas box
-                    // never moves and there is no compensating pan to write.
-                    if (app.findOpen) _FindBar(app: app),
+                // A docked bar is a column the page does not get, so the
+                // room the page will have is what is left of it.
+                final placed = _placedPanel(
+                    page,
+                    room: size.maxWidth -
+                        (app.barDock.vertical ? CommandBar.verticalWidth : 0));
+                // **Where the bar sits is the user's choice** ([BarDock]).
+                // The band above the page is the default; docked to a side it
+                // takes a column and gives the page its row back, which is the
+                // whole point of it. Everything else in the column — the find
+                // bar, the breadcrumb, the canvas, the status bar — stays
+                // together beside it, so the page is never split in two.
+                final bar = _regionWrap(_Region.toolbar, CommandBar(app: app));
+                final body = <Widget>[
+                  // **No third band.** The page controls it carried are the
+                  // Page tab now, and the equation palette borrows the command
+                  // row — see `command_faces.dart`. What that band existed to
+                  // protect is untouched: the chrome is ONE height in every
+                  // state of the app, so the canvas box never moves and there
+                  // is no compensating pan to write.
+                  if (app.findOpen) _FindBar(app: app),
                     // The breadcrumb is CONTEXT, not a second navigator
                     // (§7d). With the navigator expanded it repeats what is
                     // already on screen two inches to the left, so it spends a
@@ -1623,8 +1633,15 @@ class _AppShellState extends State<AppShell> {
                     ),
                     if (placed != null && placed.sheet) placed.panel,
                     _StatusBar(app: app),
-                  ],
-                );
+                ];
+                if (!app.barDock.vertical) {
+                  return Column(children: [bar, ...body]);
+                }
+                return Row(children: [
+                  if (app.barDock == BarDock.left) bar,
+                  Expanded(child: Column(children: body)),
+                  if (app.barDock == BarDock.right) bar,
+                ]);
                 }),
               ),
             ],

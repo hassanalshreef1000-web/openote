@@ -493,6 +493,7 @@ One rule for every tab: **a control shows its name, shows its value, or is a gly
 - **Narrowing.** The row is 60px while every tab fits with its names. When any tab would not, the names go on **every** tab at once and the row is 44px, so switching tabs or opening an equation never changes the row's height. Only then does anything fold into **More**: from the end of the row, except where a tab says otherwise (Home folds the font field first and keeps bold, italic and underline to the last). Hints that only explain fold away first. The Equation tab is the one exception to the order: its families fold into its own More before the names go, because its row is by far the widest and would otherwise take the names off every tab at an ordinary window.
 - **The Equation tab** appears after Page, divided from it, only while an equation is open, in the accent with the selection tint behind it. It opens by itself when an equation is entered, and not again until the next one, so clicking Home sticks. Leaving the equation removes it and the row returns to the tab that was chosen.
 - With nothing to act on, a control greys out in place and its tooltip says why. There is no hint text at the end of the row.
+- **Docked to a side (§7d), the row becomes a column and every control shows its icon only, with a tooltip.** Nothing is named: 56px is not a width a name fits in. A control whose inline form is itself a ROW — the style field, the colour swatches, the shapes grid, the pen sizes, an Insert item's extras — becomes the menu it already becomes when the band folds it into More, because a row cannot live in a column and the menu form is the same control doing the same thing. A control that only reports something (the word count) is left out rather than shown dead. Tabs, undo and redo keep their own strip at the head of the column.
 
 ### 7a.2b Button hierarchy *(operative, added 26 November — one family)*
 
@@ -686,6 +687,30 @@ clipped where a glyph inside a button does not.
 Note "the region it owns", not "the window": the command bar starts after the
 navigator, and that is correct — it is the content column's frame, not the
 application's.
+
+**The command bar can dock to a side** *(added 23 December 2026 — the user's
+choice, not a default)*. The band above the page is what every version before
+this one had, and it stays the default. Docked to the **left edge** or the
+**right edge** the same bar turns vertical: a 56px column at that edge of the
+content region, with undo and redo, the four tabs, the current tab's controls,
+and the position button down the column. The page keeps the row the band was
+taking and gives up a column instead, which is the point of it on a tablet held
+in landscape.
+
+- **The choice is offered in two places and decided in one.** The bar's own tab
+  row carries the button (a ▾ menu of the three positions, with the current one
+  ticked) and Settings ▸ Appearance carries the same three as a row. Both call
+  `AppState.setBarDock`, so they cannot disagree, and the choice is remembered
+  across restarts.
+- **A side dock takes a column from the content region, never from the
+  window**: the sidebar, the page and the panels are untouched, and the
+  status bar stays with the page.
+- **Phone-width windows keep the bar at the bottom** whatever the setting says.
+  There is no room beside the page there, and the phone shell is not the place
+  to find out.
+- **Nothing is on the bar twice.** The vertical column offers exactly the
+  controls the band offers for the same tab — see §7a.2c for the one difference,
+  which is the form a control takes, not the control.
 
 ## 7e. Indicators: badges, counters and progress *(added 2026-08-05 — normative)*
 
@@ -986,7 +1011,8 @@ One name for each thing, in every string. "Not" lists the words the name replace
 
 | Name | Means | Not |
 |---|---|---|
-| **Toolbar** | The bar across the top, with tabs **Home, Insert, Draw, Page** | ribbon |
+| **Toolbar** | The bar with tabs **Home, Insert, Draw, Page**. Across the top by default; it can be docked to an edge — see **Toolbar position** | ribbon |
+| **Toolbar position** | Where the toolbar sits: **As it is now** (the band above the page), **Left edge**, **Right edge** | dock, bar side, orientation |
 | **Sidebar** | The left side: notebooks, sections and pages | navigator, section list |
 | **Panel** | The right side: **Study, Planner, Tags, Outline, Links** | side panel |
 | **Notebooks** | The screen that lists and manages notebooks | notebook manager |

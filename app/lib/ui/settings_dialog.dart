@@ -388,6 +388,21 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             // that sentence, and said it second.
             _link(l.settingsLanguageContribute,
                 'https://github.com/icmric/openote/blob/master/CONTRIBUTING.md#ways-to-help-right-now'),
+            // **Where the bar sits.** The same three positions the
+            // bar's own button offers, through the same setter — the owner
+            // asked for this as a choice he makes rather than a default
+            // somebody picks for him, and a settings page is where he said he
+            // would look for it.
+            _row(
+              l.settingsBarDock,
+              _choice<BarDock>(
+                BarDock.values,
+                app.barDock,
+                app.setBarDock,
+                (v) => v.label(l),
+              ),
+              hint: l.settingsBarDockHint,
+            ),
           ],
         _Group.writing => [
             _row(l.settingsSpellCheck,

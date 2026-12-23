@@ -48,6 +48,12 @@ class CommandBar extends StatefulWidget {
   const CommandBar({super.key, required this.app});
   final AppState app;
 
+  /// How wide the bar is when it is docked to a side (§7d): one column of icon
+  /// buttons. The shell asks for the same number when it works out how much
+  /// room the page will have, so the two cannot disagree about what the bar
+  /// costs.
+  static const verticalWidth = 56.0;
+
   @override
   State<CommandBar> createState() => _CommandBarState();
 }
@@ -210,6 +216,15 @@ class _CommandBarState extends State<CommandBar>
   static const _tabCount = 4;
   static const _tabPage = 3;
 
+  /// The four tabs' icons. One list, so the band, the side bar and the phone
+  /// cannot disagree about which icon means which tab.
+  static const _tabIcons = [
+    Icons.text_fields,
+    Icons.add_circle_outline,
+    Icons.edit_outlined,
+    Icons.description_outlined,
+  ];
+
   /// **The equation somebody tabbed away from**, if any — the one way to look
   /// at Home's formatting without closing the equation first.
   ///
@@ -315,6 +330,9 @@ class _CommandBarState extends State<CommandBar>
         app.pageProps.layout,
         app.pageProps.paperSize,
         app.pageProps.landscape,
+        // Where the bar sits: the whole shape of what is built, so a change
+        // here must not be left to the memo (§7d).
+        app.barDock,
       ];
 
   static int _mask<T>(Set<T> on, List<T> all) {
@@ -331,6 +349,7 @@ class _CommandBarState extends State<CommandBar>
     final l = L.of(context);
     final tabs = _tabNames(l);
     if (isPhoneWidth(context)) return _phoneBar(context, scheme, l, tabs);
+    if (app.barDock.vertical) return _verticalBar(context, scheme, l, tabs);
     return Container(
       decoration: BoxDecoration(
         color: scheme.surface,
@@ -626,12 +645,7 @@ class _CommandBarState extends State<CommandBar>
   /// they are drawn.
   Widget _phoneBar(
       BuildContext context, ColorScheme scheme, L l, List<String> tabs) {
-    const icons = [
-      Icons.text_fields,
-      Icons.add_circle_outline,
-      Icons.edit_outlined,
-      Icons.description_outlined,
-    ];
+    const icons = _tabIcons;
     // A phone held sideways has no height to spare: one row, with the four tabs
     // as plain icons at its end, so the page keeps the screen.
     final sideways = MediaQuery.sizeOf(context).height < 480;
@@ -752,10 +766,207 @@ class _CommandBarState extends State<CommandBar>
                       ]),
                 ),
               ),
+            // **Where the bar sits, on the bar.** The owner asked for this
+            // as something he chooses rather than a default somebody picks
+            // for him, so the way to change it is on the bar itself and not
+            // only three clicks into Settings. Both go through
+            // [AppState.setBarDock], so they cannot disagree.
+            _dockButton(context, l),
           ]),
         ),
       ]),
     );
+  }
+
+  // ── Docked to a side: the same bar, the other way round ──────────────────
+
+  /// **The bar as a column**, for a window that docks it to an edge.
+  ///
+  /// The same four tabs, the same undo and redo, the same controls for the tab
+  /// you are on — laid out the other way round, so the page keeps its full
+  /// height and gives up a column instead. Undo, redo and the tabs are a strip
+  /// down the side; the tab's controls scroll under them.
+  ///
+  /// Nothing is decided here that is not decided in the band: [_tab],
+  /// [_controlsFor] and [AppState.barDock] are the only inputs, so the two
+  /// layouts cannot drift apart in what they offer. The one thing that is
+  /// different is the FORM of a control — see [_verticalFace].
+  Widget _verticalBar(
+      BuildContext context, ColorScheme scheme, L l, List<String> tabs) {
+    // The hairline goes on the edge that faces the page, whichever it is.
+    final edge = app.barDock == BarDock.right
+        ? Border(left: BorderSide(color: Theme.of(context).dividerColor))
+        : Border(right: BorderSide(color: Theme.of(context).dividerColor));
+    return Container(
+      width: CommandBar.verticalWidth,
+      decoration: BoxDecoration(color: scheme.surface, border: edge),
+      child: Column(children: [
+        const SizedBox(height: 4),
+        _MiniIcon(
+            icon: Icons.undo,
+            tooltip: l.barUndo,
+            onPressed: app.canUndo ? app.undo : null),
+        _MiniIcon(
+            icon: Icons.redo,
+            tooltip: l.barRedo,
+            onPressed: app.canRedo ? app.redo : null),
+        _vDivider(context),
+        for (var i = 0; i < _tabCount; i++)
+          IconTap(
+            icon: _tabIcons[i],
+            label: i == 0 ? l.barTabWrite : tabs[i],
+            size: 22,
+            width: 44,
+            height: 40,
+            selected: _tab == i,
+            onPressed: i == 1
+                // Insert and Page are sheets here too, not rows to scroll
+                // along: the sheet is the same one the band opens.
+                ? () => _showInsertSheet(context)
+                : i == _tabPage
+                    ? () => _showPageSheet(context)
+                    : () => setState(() {
+                          _tab = i;
+                          _tabbedAwayFrom =
+                              objectFaceOf(app) == ObjectFace.equation
+                                  ? app.activeMath
+                                  : null;
+                        }),
+          ),
+        _vDivider(context),
+        Expanded(
+          child: ScrollConfiguration(
+            behavior: const _ToolbarScroll(),
+            child: SingleChildScrollView(
+              child: Column(children: _verticalFace(context)),
+            ),
+          ),
+        ),
+        _vDivider(context),
+        _dockButton(context, l),
+        const SizedBox(height: 4),
+      ]),
+    );
+  }
+
+  /// The hairline between groups, turned on its side for the column.
+  Widget _vDivider(BuildContext context) => Container(
+        height: 1,
+        width: 32,
+        margin: const EdgeInsets.symmetric(vertical: 5),
+        color: Theme.of(context).dividerColor,
+      );
+
+  /// The current tab's controls as a column of icon buttons.
+  ///
+  /// Every control becomes one button: the one that opens its own submenu
+  /// where it has one (style, font size, colour, shapes, pen size, the
+  /// eraser's modes, an insert item's extras), or its own action where it does
+  /// not (a tool, Find, Study). Their inline forms are ROWS — a strip of
+  /// swatches, a two-by-three grid of shapes — and a 56px column has no room
+  /// for a row, so the menu form is the honest one here. It is also not a
+  /// second way of doing anything: it is the same form the band already folds
+  /// a control into when a window is too narrow for names ([CompactingToolbar]
+  /// and its More menu).
+  ///
+  /// A control with neither an action nor a submenu only reports something
+  /// (the word count): it is left out rather than shown dead.
+  List<Widget> _verticalFace(BuildContext context) {
+    final out = <Widget>[];
+    var divider = false;
+    for (final c in _controlsFor(context, _tab)) {
+      if (c.isSeparator) {
+        divider = out.isNotEmpty;
+        continue;
+      }
+      final items = c.submenu;
+      final Widget? w;
+      if (items != null) {
+        w = _tip(
+          c.label,
+          MenuAnchor(
+            builder: (context, controller, _) => IconTap(
+              icon: c.icon,
+              label: c.label,
+              size: 20,
+              width: 44,
+              height: 40,
+              selected: c.selected,
+              onPressed: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+            ),
+            menuChildren: [
+              for (final s in items)
+                MenuItemButton(
+                  leadingIcon: Icon(s.icon, size: 18),
+                  trailingIcon:
+                      s.selected ? const Icon(Icons.check, size: 16) : null,
+                  onPressed: s.onPressed,
+                  child: Text(s.label),
+                ),
+            ],
+          ),
+        );
+      } else if (c.onPressed != null) {
+        w = _tip(
+          c.label,
+          IconTap(
+            icon: c.icon,
+            label: c.label,
+            size: 20,
+            width: 44,
+            height: 40,
+            selected: c.selected,
+            onPressed: c.onPressed,
+          ),
+        );
+      } else {
+        w = null;
+      }
+      if (w == null) continue;
+      if (divider) out.add(_vDivider(context));
+      divider = false;
+      out.add(w);
+    }
+    return out;
+  }
+
+  /// A bubble for a bar that has no room to say anything in words.
+  ///
+  /// [IconTap] deliberately has no tooltip — the band names its buttons and
+  /// the tooltip would only repeat them. In the column nothing is named, so
+  /// the words have to come from somewhere, and this is that somewhere.
+  Widget _tip(String text, Widget child) =>
+      Tooltip(message: text, waitDuration: const Duration(milliseconds: 400), child: child);
+
+  /// The three positions, as a menu — the bar's own way to change where it
+  /// sits, and the same choice Settings ▸ Appearance offers as a row.
+  Widget _dockButton(BuildContext context, L l) {
+    return _tip(l.barDockMenu, MenuAnchor(
+      builder: (context, controller, _) => _MiniIcon(
+        icon: Icons.view_sidebar_outlined,
+        tooltip: l.barDockMenu,
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+      ),
+      menuChildren: [
+        for (final d in BarDock.values)
+          MenuItemButton(
+            leadingIcon: Icon(
+                d == BarDock.asIsNow
+                    ? Icons.view_agenda_outlined
+                    : d == BarDock.left
+                        ? Icons.align_horizontal_left
+                        : Icons.align_horizontal_right,
+                size: 18),
+            trailingIcon: app.barDock == d
+                ? const Icon(Icons.check, size: 16)
+                : null,
+            onPressed: () => app.setBarDock(d),
+            child: Text(d.label(l)),
+          ),
+      ],
+    ));
   }
 
   // ── Phone: the short Write strip, and the two sheets ─────────────────────

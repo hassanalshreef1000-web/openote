@@ -122,6 +122,32 @@ enum EraserMode {
   // The names live in `lib/l10n/labels.dart` as `EraserModeLabel.label(L)`.
 }
 
+/// Where the toolbar sits, chosen by the user.
+///
+/// **A choice, not a default somebody picked for them.** The owner draws on a
+/// Windows tablet and asked for the tools down the side so the page gets the
+/// width instead of the height; the bar is a full-width band at the top of the
+/// page column, so a side dock takes a column off the page and gives the row
+/// back. Phone-width windows keep the band at the bottom either way — there is
+/// no room beside the page there.
+///
+/// [asIsNow] is the default: a side dock is a preference, never imposed.
+enum BarDock {
+  /// The band above the page, as every version before this one had it.
+  asIsNow,
+
+  /// Down the left edge, vertical.
+  left,
+
+  /// Down the right edge, vertical.
+  right;
+
+  /// True for the two that turn the bar vertical.
+  bool get vertical => this != BarDock.asIsNow;
+
+  // The names live in `lib/l10n/labels.dart` as `BarDockLabel.label(L)`.
+}
+
 /// Whether a finger draws when an ink tool is selected (INK-1 / INK-4).
 enum TouchDrawing {
   /// Draw with touch only on a machine where **no pen has ever been used**.
@@ -6822,6 +6848,16 @@ class AppState extends ChangeNotifier
     notifyListeners();
   }
 
+  /// Where the toolbar sits: the band above the page (the default), or a
+  /// vertical bar down one edge. See [BarDock].
+  BarDock barDock = BarDock.asIsNow;
+  void setBarDock(BarDock v) {
+    if (v == barDock) return;
+    barDock = v;
+    _repo.setSetting('barDock', v.name);
+    notifyListeners();
+  }
+
   /// **Hold the pen still to erase** (issue #34): a pen held still on the
   /// page for a moment, before it has moved, becomes the eraser until it is
   /// lifted. On by default; Settings ▸ Pen and touch turns it off.
@@ -9534,6 +9570,10 @@ class AppState extends ChangeNotifier
     final pb = _repo.getSetting('penButton') as String?;
     if (pb != null) {
       penButton = PenButtonAction.values.asNameMap()[pb] ?? penButton;
+    }
+    final bd = _repo.getSetting('barDock') as String?;
+    if (bd != null) {
+      barDock = BarDock.values.asNameMap()[bd] ?? barDock;
     }
     final hte = _repo.getSetting('holdToErase');
     if (hte is bool) holdToErase = hte;

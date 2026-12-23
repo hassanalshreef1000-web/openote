@@ -7267,6 +7267,42 @@ abstract class L {
   /// **'More'**
   String get barMore;
 
+  /// Toolbar position: the band above the page, as every version before this one had it.
+  ///
+  /// In en, this message translates to:
+  /// **'As it is now'**
+  String get barDockAsIsNow;
+
+  /// Toolbar position: a vertical bar down the left edge.
+  ///
+  /// In en, this message translates to:
+  /// **'Left edge'**
+  String get barDockLeft;
+
+  /// Toolbar position: a vertical bar down the right edge.
+  ///
+  /// In en, this message translates to:
+  /// **'Right edge'**
+  String get barDockRight;
+
+  /// Tooltip on the bar's own button for choosing where the bar sits.
+  ///
+  /// In en, this message translates to:
+  /// **'Toolbar position'**
+  String get barDockMenu;
+
+  /// Settings, Appearance: where the toolbar sits.
+  ///
+  /// In en, this message translates to:
+  /// **'Toolbar position'**
+  String get settingsBarDock;
+
+  /// Settings, Appearance: what the toolbar position choice does.
+  ///
+  /// In en, this message translates to:
+  /// **'Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.'**
+  String get settingsBarDockHint;
+
   /// Right-click on a box: stop it moving when the pen or mouse brushes it.
   ///
   /// In en, this message translates to:
