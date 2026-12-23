@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 import 'core/pen_buttons.dart';
+import 'core/perf_probe.dart';
 import 'l10n/l10n.dart';
 import 'l10n/labels.dart' show writeProblemIn;
 import 'dart:io' show exit;
@@ -29,6 +30,9 @@ Future<void> main(List<String> args) async {
   // The pen's buttons, which the Windows embedder does not report and the
   // runner reads off the window messages instead. A no-op everywhere else.
   PenButtons.listen();
+  // Frame timings, when this build was asked for them (an instrumented build:
+  // `--dart-define=OPENOTE_PERF=1`). Nothing at all otherwise.
+  PerfProbe.start();
   // The notebook we were launched to open: `openote Physics.onotebook`, or a
   // double-click in the file manager — on the notebook folder itself where the
   // shell will open one, and on the `Open this notebook.onotelink` inside it

@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../core/pen_buttons.dart';
 import '../l10n/l10n.dart';
 import '../model/models.dart';
+import '../core/perf_probe.dart';
 import '../state/app_state.dart';
 import '../theme/onote_theme.dart';
 import '../theme/tokens.dart';
@@ -2906,6 +2907,8 @@ class _PagePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Timed for the instrumented build only — see `core/perf_probe.dart`.
+    final sw = PerfProbe.mark('page');
     final pageColor = surfaces.canvas;
     final paper = sheet;
     if (paper != null) {
@@ -2939,12 +2942,14 @@ class _PagePainter extends CustomPainter {
         if (y < 0 || y > size.height) continue;
         canvas.drawLine(Offset(topLeft.dx, y), Offset(topLeft.dx + w, y), edge);
       }
+      PerfProbe.done('page', sw);
       return;
     }
     // Seamless: the whole viewport is the page colour — one consistent
     // surface at every zoom (the backdrop and page are the same thing).
     canvas.drawRect(Offset.zero & size, Paint()..color = pageColor);
     _paintPattern(canvas, size);
+    PerfProbe.done('page', sw);
   }
 
   void _paintPattern(Canvas canvas, Size size) {

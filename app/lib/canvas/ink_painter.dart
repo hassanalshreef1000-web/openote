@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:perfect_freehand/perfect_freehand.dart';
 
+import '../core/perf_probe.dart';
 import '../model/models.dart';
 
 Color colorFromHex(String hex) =>
@@ -101,6 +102,14 @@ class InkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // **The instrumented build's two numbers.** One painter is one layer, and
+    // the canvas builds two of them: one for the committed strokes (`wet` is
+    // null there) and one for the stroke under the pen. Timing each whole
+    // paint says which of the two the frame is waiting on — see
+    // `core/perf_probe.dart`, and note this costs a null check in a normal
+    // build and nothing else.
+    final committed = wet == null;
+    final sw = PerfProbe.mark(committed ? 'inkCommitted' : 'inkWet');
     for (final s in strokes) {
       _paintStroke(canvas, s, cache: true);
     }
@@ -115,6 +124,7 @@ class InkPainter extends CustomPainter {
     }
     // The wet stroke grows every sample — never cache it.
     if (wet != null) _paintStroke(canvas, wet!, cache: false);
+    PerfProbe.done(committed ? 'inkCommitted' : 'inkWet', sw);
   }
 
   void _paintStroke(Canvas canvas, Stroke s,
