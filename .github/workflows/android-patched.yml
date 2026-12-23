@@ -29,21 +29,6 @@ jobs:
       - name: Add the Android Rust target
         run: rustup target add aarch64-linux-android
 
-      # **The NDK Flutter's Gradle plugin asks for, installed on purpose.**
-      # `ndkVersion = flutter.ndkVersion` names one exact version, and AGP does
-      # not download it: the first run of this job failed at once with nothing
-      # but that version string ("What went wrong: 25.0.5.1"). The image has
-      # other NDKs, so the one asked for is installed here, and the list is
-      # printed so the next failure says what is actually present.
-      - name: Install the Android NDK the build asks for
-        run: |
-          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "SDK=$SDK"
-          ls "$SDK/ndk" || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.0.5.1" > /dev/null
-          echo "--- after install"
-          ls "$SDK/ndk"
-
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -58,6 +43,27 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
 
+      # **What the SDK has, and the NDK Flutter asks for.** The first run died
+      # with nothing but a version string ("What went wrong: 25.0.5.1"), which
+      # is AGP naming an NDK it cannot find. Guessing the version was wrong
+      # (no such package), so the version is read out of the Flutter SDK's own
+      # Gradle plugin, installed, and printed: the log then says what the build
+      # wants instead of leaving it to be inferred.
+      - name: Android SDK, and the NDK Flutter asks for
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK"
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --list_installed | sed -n '1,40p' || true
+          NDK=$(sed -n 's/.*ndkVersion[^"]*"\([0-9][^"]*\)".*/\1/p' \
+                 "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | head -1)
+          echo "flutter.ndkVersion=$NDK"
+          if [ -n "$NDK" ]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" || true
+          fi
+          echo "--- installed NDKs"
+          ls "$SDK/ndk" || true
+
       # **Debug, arm64, no signing setup.** Every phone in use is arm64, the
       # scaffold already signs release builds with the debug key, and a debug
       # APK installs over nothing and needs no keystore in this repository. The
@@ -65,12 +71,16 @@ jobs:
       # test build, and `docs/planning/android.md` records that it has to change
       # before anything is released.
       - name: Build the APK (debug, arm64)
-        # cargokit, which builds the clipboard plugin's Rust, finds the NDK
-        # through this variable. Set here rather than in `env:` because the
-        # SDK path comes from the runner image.
+        # Verbose on purpose while this job is new: the whole Gradle invocation
+        # and its output, so a failure names a task and a version instead of one
+        # bare line. cargokit (the clipboard plugin's Rust) finds the NDK through
+        # ANDROID_NDK_HOME, which the runner image does not set.
         run: |
-          export ANDROID_NDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/25.0.5.1"
-          flutter build apk --debug --target-platform android-arm64
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)"
+          echo "using NDK: $NDK"
+          export ANDROID_NDK_HOME="$NDK"
+          flutter build apk --debug --target-platform android-arm64 -v
 
       - name: Say what was built
         run: |
