@@ -140,9 +140,13 @@ void main() {
     // The column has no room for a name under an icon, so it names nothing...
     expect(words(), isEmpty,
         reason: 'the column names nothing: every word is in a bubble');
-    // ...and every control says what it is when you stop on it.
+    // ...and every control says what it is when you stop on it, including
+    // the ones that cannot act until the caret is in a text box: they are
+    // greyed, not gone, so docking the bar does not lose bold or the lists.
     expect(bubbles(), contains(l.barBold),
         reason: 'a control in the column says what it is in a bubble');
+    expect(bubbles(), contains(l.barBulletList),
+        reason: 'a disabled control is greyed, not dropped');
     // And the way to change the position is on the bar itself.
     expect(bubbles(), contains(l.barDockMenu),
         reason: 'the position button is on the bar');

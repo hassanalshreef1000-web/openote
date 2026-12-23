@@ -875,8 +875,12 @@ class _CommandBarState extends State<CommandBar>
   /// a control into when a window is too narrow for names ([CompactingToolbar]
   /// and its More menu).
   ///
-  /// A control with neither an action nor a submenu only reports something
-  /// (the word count): it is left out rather than shown dead.
+  /// **A control that cannot act right now is still shown, greyed.** The
+  /// band greys bold when the caret is not in a text box; the column used to
+  /// drop it instead, which lost bold, the lists and the colours from a
+  /// docked bar until you clicked into text — and made the column's contents
+  /// move under the pointer as the caret moved. A hint (`foldable == false`)
+  /// is the one thing left out: it explains something that is not there.
   List<Widget> _verticalFace(BuildContext context) {
     final out = <Widget>[];
     var divider = false;
@@ -911,7 +915,7 @@ class _CommandBarState extends State<CommandBar>
             ],
           ),
         );
-      } else if (c.onPressed != null) {
+      } else if (c.foldable) {
         w = _tip(
           c.label,
           IconTap(
@@ -925,6 +929,7 @@ class _CommandBarState extends State<CommandBar>
           ),
         );
       } else {
+        // A hint, not a control: it explains a thing that is not there.
         w = null;
       }
       if (w == null) continue;
