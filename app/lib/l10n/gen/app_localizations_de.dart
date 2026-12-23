@@ -245,6 +245,9 @@ class LDe extends L {
   String get barToolLasso => 'Lasso';
 
   @override
+  String get barToolHand => 'Hand';
+
+  @override
   String get barToolPen => 'Stift (P)';
 
   @override
@@ -6378,6 +6381,9 @@ class LDe extends L {
 
   @override
   String get drawLasso => 'Lasso';
+
+  @override
+  String get drawHand => 'Hand';
 
   @override
   String get pageSnap => 'Einrasten';

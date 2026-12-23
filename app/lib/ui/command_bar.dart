@@ -1518,6 +1518,10 @@ class _CommandBarState extends State<CommandBar>
           glyph: const _EraserGlyph()),
       tool(Tool.lasso, l.drawLasso, l.barToolLasso,
           icon: Icons.gesture_outlined),
+      // **The one tool that works with no button and no keyboard.** It pans
+      // with a pen, a finger or a mouse, which is the only way to move the
+      // page on a tablet whose pen has no side button.
+      tool(Tool.hand, l.drawHand, l.barToolHand, icon: Icons.pan_tool_outlined),
       _divider,
       // Two rows of three, so six shapes cost the width of three.
       ToolbarControl(

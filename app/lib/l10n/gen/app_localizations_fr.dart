@@ -244,6 +244,9 @@ class LFr extends L {
   String get barToolLasso => 'Lasso';
 
   @override
+  String get barToolHand => 'Main';
+
+  @override
   String get barToolPen => 'Stylo (P)';
 
   @override
@@ -6382,6 +6385,9 @@ class LFr extends L {
 
   @override
   String get drawLasso => 'Lasso';
+
+  @override
+  String get drawHand => 'Main';
 
   @override
   String get pageSnap => 'Magnétisme';

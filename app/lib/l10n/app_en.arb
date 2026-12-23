@@ -334,6 +334,10 @@
   "@barToolLasso": {
     "description": "Tooltip: draw a loop around handwriting to select it."
   },
+  "barToolHand": "Hand",
+  "@barToolHand": {
+    "description": "Toolbar: the Hand tool, which moves the page."
+  },
   "barToolPen": "Pen (P)",
   "@barToolPen": {
     "description": "Tooltip. Keep the key in brackets as typed."
@@ -8384,6 +8388,10 @@
   "drawLasso": "Lasso",
   "@drawLasso": {
     "description": "Draw: the name under the Lasso tool."
+  },
+  "drawHand": "Hand",
+  "@drawHand": {
+    "description": "Draw: the name under the Hand tool."
   },
   "pageSnap": "Snap",
   "@pageSnap": {

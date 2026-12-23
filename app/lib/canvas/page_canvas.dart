@@ -575,6 +575,71 @@ class _PageCanvasState extends State<PageCanvas> {
   bool get _spacePanArmed =>
       _spacePanPointer != null || (_spaceDown && !_typing);
 
+  /// The pointer a Hand-tool pan is following, until it lifts.
+  int? _handPointer;
+
+  /// **The Hand tool: any pointer moves the page, whatever is under it.**
+  ///
+  /// Its own layer rather than a branch in the select path, because the point
+  /// of the tool is that nothing else sees the press: a box, a block's bar and
+  /// a stroke all sit under this and none of them may take the drag. It is the
+  /// same arrangement as Space-drag ([_spacePanLayer]) and for the same
+  /// reason, and it is the one pan that works with a pen that has no side
+  /// button and no keyboard for Space.
+  ///
+  /// A finger keeps its two-finger zoom: the touch bookkeeping is the same one
+  /// the canvas already uses, so pinching still works with the Hand selected
+  /// and a single finger pans.
+  Widget _handPanLayer() => MouseRegion(
+        cursor: _handPointer != null
+            ? SystemMouseCursors.grabbing
+            : SystemMouseCursors.grab,
+        child: Listener(
+          key: const ValueKey('hand-pan'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) {
+            app.claimedPointers.remove(e.pointer);
+            if (e.kind == PointerDeviceKind.touch) {
+              _touchDown(e);
+              return;
+            }
+            if (_handPointer != null) return;
+            setState(() => _handPointer = e.pointer);
+          },
+          onPointerMove: (e) {
+            if (e.kind == PointerDeviceKind.touch) {
+              _touchMove(e);
+              return;
+            }
+            if (e.pointer != _handPointer) return;
+            controller.panBy(e.delta);
+            setState(() {});
+          },
+          onPointerUp: (e) {
+            if (e.kind == PointerDeviceKind.touch) {
+              _touchUp(e);
+              setState(() {});
+              return;
+            }
+            _endHandPan(e.pointer);
+          },
+          onPointerCancel: (e) {
+            if (e.kind == PointerDeviceKind.touch) {
+              _touches.remove(e.pointer);
+              _endOrRebasePinch();
+              setState(() {});
+              return;
+            }
+            _endHandPan(e.pointer);
+          },
+        ),
+      );
+
+  void _endHandPan(int pointer) {
+    if (_handPointer != pointer) return;
+    if (mounted) setState(() => _handPointer = null);
+  }
+
   /// Laid over the whole page while [_spacePanArmed]. Opaque, so a box, the
   /// pen and the marquee underneath never see the press.
   Widget _spacePanLayer() => MouseRegion(
@@ -2470,6 +2535,7 @@ class _PageCanvasState extends State<PageCanvas> {
     canvas = Stack(fit: StackFit.passthrough, children: [
       canvas,
       if (_spacePanArmed) Positioned.fill(child: _spacePanLayer()),
+      if (app.tool == Tool.hand) Positioned.fill(child: _handPanLayer()),
     ]);
 
     // **A page dragged out of the navigator and onto this one becomes a
@@ -2696,6 +2762,7 @@ class _PageCanvasState extends State<PageCanvas> {
           Tool.pen || Tool.highlighter => SystemMouseCursors.precise,
           Tool.eraser => SystemMouseCursors.cell,
           Tool.lasso => SystemMouseCursors.precise,
+          Tool.hand => SystemMouseCursors.grab,
           _ => MouseCursor.defer,
         },
         child: canvas,

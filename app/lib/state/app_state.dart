@@ -94,7 +94,21 @@ import '../sync/cloud_folders.dart';
 import '../sync/mirrors.dart';
 import '../sync/sync_recorder.dart';
 
-enum Tool { select, text, pen, highlighter, eraser, lasso }
+enum Tool {
+  select,
+  text,
+  pen,
+  highlighter,
+  eraser,
+  lasso,
+
+  /// Move the page, whatever is in your hand.
+  ///
+  /// The owner works with a stylus on a Windows tablet and asked for the page
+  /// to be movable sideways; Space-drag needs a keyboard and his pen may have
+  /// no side button, so the toolbar needs a tool that pans with any pointer.
+  hand,
+}
 
 /// How the eraser removes ink (INK-6).
 enum EraserMode {

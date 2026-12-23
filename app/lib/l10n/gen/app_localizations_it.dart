@@ -244,6 +244,9 @@ class LIt extends L {
   String get barToolLasso => 'Lazo';
 
   @override
+  String get barToolHand => 'Mano';
+
+  @override
   String get barToolPen => 'Penna (P)';
 
   @override
@@ -6369,6 +6372,9 @@ class LIt extends L {
 
   @override
   String get drawLasso => 'Lazo';
+
+  @override
+  String get drawHand => 'Mano';
 
   @override
   String get pageSnap => 'Aggancio';

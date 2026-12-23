@@ -239,6 +239,9 @@ class LZh extends L {
   String get barToolLasso => '套索';
 
   @override
+  String get barToolHand => '抓手';
+
+  @override
   String get barToolPen => '钢笔 (P)';
 
   @override
@@ -6037,6 +6040,9 @@ class LZh extends L {
 
   @override
   String get drawLasso => '套索';
+
+  @override
+  String get drawHand => '抓手';
 
   @override
   String get pageSnap => '吸附';

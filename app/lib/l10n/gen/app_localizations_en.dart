@@ -242,6 +242,9 @@ class LEn extends L {
   String get barToolLasso => 'Lasso';
 
   @override
+  String get barToolHand => 'Hand';
+
+  @override
   String get barToolPen => 'Pen (P)';
 
   @override
@@ -6300,6 +6303,9 @@ class LEn extends L {
 
   @override
   String get drawLasso => 'Lasso';
+
+  @override
+  String get drawHand => 'Hand';
 
   @override
   String get pageSnap => 'Snap';

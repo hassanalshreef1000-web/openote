@@ -503,6 +503,8 @@ abstract class L {
   /// **'Lasso'**
   String get barToolLasso;
 
+  String get barToolHand;
+
   /// Tooltip. Keep the key in brackets as typed.
   ///
   /// In en, this message translates to:
@@ -9976,6 +9978,8 @@ abstract class L {
   /// In en, this message translates to:
   /// **'Lasso'**
   String get drawLasso;
+
+  String get drawHand;
 
   /// Page: the name under the button that makes things moved on the page line up with its grid. One word (owner, 1 Dec 2026); the tooltip says Snap to grid in full.
   ///

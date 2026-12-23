@@ -243,6 +243,9 @@ class LPt extends L {
   String get barToolLasso => 'Laço';
 
   @override
+  String get barToolHand => 'Mão';
+
+  @override
   String get barToolPen => 'Caneta (P)';
 
   @override
@@ -6351,6 +6354,9 @@ class LPt extends L {
 
   @override
   String get drawLasso => 'Laço';
+
+  @override
+  String get drawHand => 'Mão';
 
   @override
   String get pageSnap => 'Encaixe';
