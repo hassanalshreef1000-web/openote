@@ -1,0 +1,65 @@
+name: Android patched build
+
+# Builds the phone app on a GitHub-hosted Linux runner so it can be tried on a
+# real Android device without installing Flutter, the Android SDK and Rust
+# locally. Debug, arm64, signed with the debug key: this is a sideload build for
+# testing, not a release. `docs/planning/android.md` says where the phone stands;
+# the desktop builds are untouched by this file and build separately.
+on:
+  push:
+    branches: ['patched-build-dev']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      # The clipboard plugin (`super_clipboard`) builds a Rust library through
+      # cargokit while Gradle runs, so the job needs cargo and the Android
+      # target, not just Flutter. The runner image brings rustup and the NDK;
+      # the target has to be added.
+      - name: Add the Android Rust target
+        run: rustup target add aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust/onote_core
+            rust/onote_text
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      # **Debug, arm64, no signing setup.** Every phone in use is arm64, the
+      # scaffold already signs release builds with the debug key, and a debug
+      # APK installs over nothing and needs no keystore in this repository. The
+      # application id stays `com.example.openote` for the same reason: it is a
+      # test build, and `docs/planning/android.md` records that it has to change
+      # before anything is released.
+      - name: Build the APK (debug, arm64)
+        run: flutter build apk --debug --target-platform android-arm64
+
+      - name: Say what was built
+        run: |
+          ls -l build/app/outputs/flutter-apk/
+          sha256sum build/app/outputs/flutter-apk/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openote-patched-android
+          path: app/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
