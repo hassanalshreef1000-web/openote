@@ -29,6 +29,21 @@ jobs:
       - name: Add the Android Rust target
         run: rustup target add aarch64-linux-android
 
+      # **The NDK Flutter's Gradle plugin asks for, installed on purpose.**
+      # `ndkVersion = flutter.ndkVersion` names one exact version, and AGP does
+      # not download it: the first run of this job failed at once with nothing
+      # but that version string ("What went wrong: 25.0.5.1"). The image has
+      # other NDKs, so the one asked for is installed here, and the list is
+      # printed so the next failure says what is actually present.
+      - name: Install the Android NDK the build asks for
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK"
+          ls "$SDK/ndk" || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.0.5.1" > /dev/null
+          echo "--- after install"
+          ls "$SDK/ndk"
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -50,7 +65,12 @@ jobs:
       # test build, and `docs/planning/android.md` records that it has to change
       # before anything is released.
       - name: Build the APK (debug, arm64)
-        run: flutter build apk --debug --target-platform android-arm64
+        # cargokit, which builds the clipboard plugin's Rust, finds the NDK
+        # through this variable. Set here rather than in `env:` because the
+        # SDK path comes from the runner image.
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/25.0.5.1"
+          flutter build apk --debug --target-platform android-arm64
 
       - name: Say what was built
         run: |
