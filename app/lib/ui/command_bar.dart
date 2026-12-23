@@ -427,6 +427,18 @@ class _CommandBarState extends State<CommandBar>
                         ? null
                         : () => setState(() => _tabbedAwayFrom = null),
                   ),
+                // **Where the bar sits, on the bar.** The owner asked for
+                // this as something he chooses rather than a default
+                // somebody picks for him, so the way to change it is on the
+                // bar itself and not only three clicks into Settings. Both
+                // go through [AppState.setBarDock], so they cannot disagree.
+                //
+                // Here, at the end of the tabs, rather than among the
+                // trailing commands: it is a control about the row it sits
+                // in, not a command on the page. (It went into the phone's
+                // tab row by mistake on the first pass — the phone shell is
+                // meant to be untouched, and the band had no button at all.)
+                if (!isPhoneWidth(context)) _dockButton(context, l),
                 if (!isPhoneWidth(context)) const Spacer(),
                 // The trailing cluster COMPACTS rather than scrolling.
                 //
@@ -766,12 +778,6 @@ class _CommandBarState extends State<CommandBar>
                       ]),
                 ),
               ),
-            // **Where the bar sits, on the bar.** The owner asked for this
-            // as something he chooses rather than a default somebody picks
-            // for him, so the way to change it is on the bar itself and not
-            // only three clicks into Settings. Both go through
-            // [AppState.setBarDock], so they cannot disagree.
-            _dockButton(context, l),
           ]),
         ),
       ]),
@@ -814,7 +820,7 @@ class _CommandBarState extends State<CommandBar>
         for (var i = 0; i < _tabCount; i++)
           IconTap(
             icon: _tabIcons[i],
-            label: i == 0 ? l.barTabWrite : tabs[i],
+            label: tabs[i],
             size: 22,
             width: 44,
             height: 40,

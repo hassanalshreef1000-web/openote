@@ -122,11 +122,11 @@ void main() {
         of: find.byType(CommandBar), matching: find.text(text));
 
     // The band has the room to name its four tabs.
-    expect(inBar(l.barTabWrite), findsOneWidget);
+    expect(inBar(l.barTabHome), findsOneWidget);
 
     await dock(t, BarDock.left);
     // The column has no room for a name under an icon.
-    expect(inBar(l.barTabWrite), findsNothing);
+    expect(inBar(l.barTabHome), findsNothing);
     // Every control still says what it is, in a bubble.
     expect(find.byTooltip(l.barBold), findsOneWidget);
     // And the way to change the position is on the bar itself.
