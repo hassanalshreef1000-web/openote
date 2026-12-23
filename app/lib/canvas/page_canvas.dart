@@ -688,6 +688,7 @@ class _PageCanvasState extends State<PageCanvas> {
       _heldToErase = true;
     });
     app.setPenErasing(true);
+    _eraseFrom = null; // a new gesture: do not sweep from the last one
     _eraseAt(controller.screenToPage(localPos));
   }
 
@@ -712,6 +713,7 @@ class _PageCanvasState extends State<PageCanvas> {
         PenButtons.erases(PenButtons.bits.value, app.penButton);
     final pt = _clampToPagePoint(controller.screenToPage(e.localPosition));
     if (app.tool == Tool.eraser || _gestureErase) {
+      _eraseFrom = null; // the press starts the sweep
       _eraseAt(pt);
       return;
     }
@@ -876,6 +878,7 @@ class _PageCanvasState extends State<PageCanvas> {
   void _inkUp(PointerUpEvent e) {
     _endHoldToErase();
     _eraseUndoPushed = false;
+    _eraseFrom = null;
     _gestureErase = false;
     // **Never left stale.** A pen lifted (or carried out of range) while the
     // button was down would otherwise keep the canvas in erase mode, and the
@@ -933,64 +936,151 @@ class _PageCanvasState extends State<PageCanvas> {
     setState(() => _wet = null);
   }
 
-  /// True area-erase (INK-6, Ink Spec §2): remove points within the eraser
-  /// radius and split surviving runs into fresh strokes.
+  /// Where the eraser last rubbed, in page space, or null at the start of a
+  /// gesture.
+  ///
+  /// **A swipe is a line, not a row of discs.** Pen samples arrive 20-40 page
+  /// px apart while the eraser is [kEraserRadius] wide, so treating each
+  /// sample as its own circle left the ink between two samples untouched: a
+  /// quick rub passed straight over a stroke and took nothing, then a slower
+  /// one took a lump out of it. Reported as the area eraser behaving oddly.
+  Offset? _eraseFrom;
+
+  /// Rub from the last sample to this one.
   void _eraseAt(Offset pt) {
-    if (!_eraseUndoPushed) {
-      app.pushUndo();
-      _eraseUndoPushed = true;
+    final from = _eraseFrom;
+    _eraseFrom = pt;
+    _eraseSweep(from ?? pt, pt);
+  }
+
+  /// SQUARED distance from [p] to the segment [a]-[b]. Zero-length segments
+  /// fall back to the distance from the point, which is the same answer. No
+  /// sqrt, because this runs for every point of every stroke on every sample.
+  static double _distSqToSegment(Offset p, Offset a, Offset b) {
+    final abx = b.dx - a.dx, aby = b.dy - a.dy;
+    final len2 = abx * abx + aby * aby;
+    if (len2 <= 1e-9) {
+      final dx = p.dx - a.dx, dy = p.dy - a.dy;
+      return dx * dx + dy * dy;
     }
+    final t = (((p.dx - a.dx) * abx + (p.dy - a.dy) * aby) / len2)
+        .clamp(0.0, 1.0);
+    final dx = p.dx - (a.dx + abx * t), dy = p.dy - (a.dy + aby * t);
+    return dx * dx + dy * dy;
+  }
+
+  /// Does the stroke segment [p0]-[p1] come within [r2] (squared radius) of
+  /// the eraser's own sweep [a]-[b]? Four point-to-segment tests, which is the
+  /// pair of capsules this is asking about.
+  static bool _sweepCrosses(
+          Offset p0, Offset p1, Offset a, Offset b, double r2) =>
+      _distSqToSegment(p0, a, b) <= r2 ||
+      _distSqToSegment(p1, a, b) <= r2 ||
+      _distSqToSegment(a, p0, p1) <= r2 ||
+      _distSqToSegment(b, p0, p1) <= r2;
+
+  /// True area-erase (INK-6, Ink Spec §2): remove the ink under the eraser's
+  /// swept disc and split surviving runs into fresh strokes.
+  ///
+  /// Two things it does that the point-per-sample version did not:
+  ///
+  /// * The eraser sweeps the segment between two samples, so a fast rub erases
+  ///   continuously instead of leaving a dotted trail.
+  /// * A stroke is cut where the eraser CROSSES it, not only where it lands on
+  ///   a sampled point. A stroke drawn quickly has points far apart, and the
+  ///   line between two of them is still drawn: without the cut, rubbing over
+  ///   that line left it there, and the stroke then vanished in one lump as
+  ///   soon as a sample fell inside it.
+  void _eraseSweep(Offset a, Offset b) {
     final radius = kEraserRadius / controller.scale;
     final r2 = radius * radius;
-    // INK-6: 'area' rubs points out mid-stroke (splitting survivors); 'stroke'
-    // removes any stroke the eraser touches whole — OneNote's default, and the
-    // mode that makes cleaning up a scratched-out word one swipe instead of
-    // twenty.
+    // The box the sweep can touch, for pruning the crossing test.
+    final sweepBox = Rect.fromPoints(a, b).inflate(radius);
+    // INK-6: 'area' rubs ink out mid-stroke (splitting survivors); 'stroke'
+    // removes any stroke the eraser touches whole, the mode that makes
+    // cleaning up a scratched-out word one swipe instead of twenty.
     final wholeStroke = app.eraserMode == EraserMode.stroke;
+    // Undo is pushed once per gesture, and only when there is ink the sweep
+    // could touch — the same test the loop below uses, so nothing can be
+    // erased without an undo step behind it. A tap on blank page used to leave
+    // an undo step that did nothing, which reads as undo being broken once.
+    if (!_eraseUndoPushed) {
+      for (final bl in app.blocks) {
+        if (bl.type != BlockType.ink) continue;
+        final reach = _blockRect(bl).inflate(radius);
+        if (reach.contains(a) ||
+            reach.contains(b) ||
+            reach.overlaps(sweepBox)) {
+          app.pushUndo();
+          _eraseUndoPushed = true;
+          break;
+        }
+      }
+    }
     var changed = false;
-    for (final b in app.blocks.where((b) => b.type == BlockType.ink)) {
-      // Cheap reject: the eraser can only affect a block whose rect it touches.
-      // This runs per pointer sample, so skipping distant blocks before looking
-      // at any stroke is what keeps erasing cheap on an ink-heavy page.
-      if (!_blockRect(b).inflate(radius).contains(pt)) continue;
-      final strokes = InkStorage.strokesOf(b.content);
+    for (final bl in app.blocks.where((bl) => bl.type == BlockType.ink)) {
+      // Cheap reject: the eraser can only affect a block whose rect it
+      // touches. This runs per pointer sample, so skipping distant blocks
+      // before looking at any stroke is what keeps erasing cheap on an
+      // ink-heavy page.
+      final reach = _blockRect(bl).inflate(radius);
+      if (!reach.contains(a) && !reach.contains(b) && !reach.overlaps(sweepBox)) {
+        continue;
+      }
+      final strokes = InkStorage.strokesOf(bl.content);
       // Reuse the decoded strokes rather than re-parsing JSON per sample.
-      final decoded = _strokesOf(b);
+      final decoded = _strokesOf(bl);
       final out = <Map<String, dynamic>>[];
+      // The same strokes, decoded once, so the block's decode cache can be
+      // refreshed in one step below instead of being thrown away.
+      final outStrokes = <Stroke>[];
+      var mnx = double.infinity, mny = double.infinity;
+      var mxx = -double.infinity, mxy = -double.infinity;
       var blockChanged = false;
       for (var si = 0; si < strokes.length; si++) {
         final sj = strokes[si] as Map;
         final s = si < decoded.length
             ? decoded[si]
             : Stroke.fromJson(sj.cast<String, dynamic>());
-        // Squared distance — avoids a sqrt per point per sample.
-        final keep = List<bool>.generate(s.x.length, (i) {
-          final dx = s.x[i] - pt.dx, dy = s.y[i] - pt.dy;
-          return dx * dx + dy * dy >= r2;
-        });
+        final n = s.x.length;
+        // Per point: is it clear of the eraser's sweep?
+        final keep = List<bool>.generate(n,
+            (i) => _distSqToSegment(Offset(s.x[i], s.y[i]), a, b) >= r2);
         if (!keep.contains(false)) {
+          // Untouched. The very map and the very Stroke object are kept, so
+          // the painter's outline cache still holds for it.
           out.add(sj.cast<String, dynamic>());
-          continue;
-        }
-        if (wholeStroke) {
-          // Touched at all → the whole stroke goes; no splitting.
-          blockChanged = true;
+          outStrokes.add(s);
           continue;
         }
         blockChanged = true;
-        // Split surviving runs into new strokes (fresh ids per spec §2).
+        if (wholeStroke) {
+          // Touched at all → the whole stroke goes; no splitting.
+          continue;
+        }
+        // Split surviving runs into new strokes (fresh ids per spec §2),
+        // breaking wherever the eraser crossed the line between two points.
         var i = 0;
-        while (i < keep.length) {
+        while (i < n) {
           if (!keep[i]) {
             i++;
             continue;
           }
-          var j = i;
-          while (j < keep.length && keep[j]) {
+          var j = i + 1;
+          while (j < n && keep[j]) {
+            final p0 = Offset(s.x[j - 1], s.y[j - 1]);
+            final p1 = Offset(s.x[j], s.y[j]);
+            // Only the segments near the eraser are worth the four distance
+            // tests; the box rejects the rest for the price of a comparison.
+            if (Rect.fromLTRB(math.min(p0.dx, p1.dx), math.min(p0.dy, p1.dy),
+                    math.max(p0.dx, p1.dx), math.max(p0.dy, p1.dy))
+                .overlaps(sweepBox)) {
+              if (_sweepCrosses(p0, p1, a, b, r2)) break;
+            }
             j++;
           }
           if (j - i >= 2) {
-            out.add(Stroke(
+            final frag = Stroke(
               tool: s.tool,
               colorHex: s.colorHex,
               size: s.size,
@@ -1004,21 +1094,61 @@ class _PageCanvasState extends State<PageCanvas> {
               ty: s.ty.isEmpty ? [] : s.ty.sublist(i, j),
               t: s.t.sublist(i, j),
               strokeStart: s.strokeStart,
-            ).toJson());
+            );
+            out.add(frag.toJson());
+            outStrokes.add(frag);
+            final bb = frag.bounds();
+            if (bb.minX < mnx) mnx = bb.minX;
+            if (bb.minY < mny) mny = bb.minY;
+            if (bb.maxX > mxx) mxx = bb.maxX;
+            if (bb.maxY > mxy) mxy = bb.maxY;
           }
           i = j;
         }
       }
       if (blockChanged) {
         changed = true;
-        b.content['strokes'] = out;
-        if (out.isNotEmpty) _refitInkBounds(b);
-        app.updateBlock(b);
+        bl.content[kStrokesKey] = out;
+        // Bounds from the fragments already in hand. `_refitInkBounds` used to
+        // re-decode every stroke in the block here, and the `updatedAt` bump
+        // below then threw the canvas's decode cache away, so every stroke of
+        // the block was decoded again and re-tessellated by the painter on
+        // EVERY pointer sample: the eraser fell behind the pen on a page of
+        // handwriting and caught up in jumps.
+        if (out.isNotEmpty) {
+          // No fragment was made but strokes were dropped — the bounds still
+          // have to shrink to what is left, or the block keeps a box big
+          // enough to catch the eraser where there is nothing to rub.
+          if (!mnx.isFinite) {
+            for (final s2 in outStrokes) {
+              final bb = s2.bounds();
+              if (bb.minX < mnx) mnx = bb.minX;
+              if (bb.minY < mny) mny = bb.minY;
+              if (bb.maxX > mxx) mxx = bb.maxX;
+              if (bb.maxY > mxy) mxy = bb.maxY;
+            }
+          }
+          if (mnx.isFinite) {
+            bl
+              ..x = mnx
+              ..y = mny
+              ..w = mxx - mnx
+              ..h = mxy - mny;
+          }
+        }
+        app.updateBlock(bl);
+        // Refreshed rather than invalidated, so the next sample decodes
+        // nothing. This also closes the millisecond hole: `updatedAt` has
+        // one-millisecond resolution, and two samples inside the same
+        // millisecond used to look unchanged, handing the eraser the geometry
+        // it had already rubbed out.
+        _strokeCache[bl.id] = (rev: bl.updatedAt, strokes: outStrokes);
       }
     }
     if (changed) {
-      app.blocks.removeWhere(
-          (b) => b.type == BlockType.ink && InkStorage.strokesOf(b.content).isEmpty);
+      app.blocks.removeWhere((blk) =>
+          blk.type == BlockType.ink &&
+          InkStorage.strokesOf(blk.content).isEmpty);
       app.markDirty();
       setState(() {});
     }
@@ -2272,6 +2402,7 @@ class _PageCanvasState extends State<PageCanvas> {
           _endOrRebasePinch();
           _endHoldToErase();
           _gestureErase = false;
+          _eraseFrom = null;
           _noteEraser(null);
           _cancelWetStroke();
         },
