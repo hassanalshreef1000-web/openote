@@ -2,6 +2,8 @@
 
 #include <flutter/standard_method_codec.h>
 
+#include <variant>
+
 WindowMode::WindowMode(flutter::BinaryMessenger* messenger)
     : channel_(std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           messenger,
