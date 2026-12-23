@@ -40,13 +40,13 @@ jobs:
         run: dart run tool/strip_web_assets.dart
 
       - name: Build (Windows)
-        # **One instrumented build, on purpose.** `OPENOTE_PERF=1` turns on
-        # `core/perf_probe.dart`: frame timings plus the two ink layers, rolled
-        # up into `perf.log` beside the notebook folder. It exists to answer
-        # "why does handwriting lag on a large PDF" with numbers from the
-        # machine that lags, and it is removed from this file again once those
-        # numbers are in. Every other build passes no define and pays nothing.
-        run: dart run tool/build_desktop.dart windows --release --dart-define=OPENOTE_PERF=1
+        # **A normal build again.** One instrumented build carried
+        # `--dart-define=OPENOTE_PERF=1`, which turns on `core/perf_probe.dart`
+        # (frame timings plus the two ink layers, rolled up into `perf.log`
+        # beside the notebook folder). Its numbers are in, so the define is
+        # gone: an installer for the owner measures nothing and writes nothing.
+        # To take another measurement, add the define back to this one line.
+        run: dart run tool/build_desktop.dart windows --release
 
       - name: Subset the icon font
         run: dart run tool/shake_icons.dart
