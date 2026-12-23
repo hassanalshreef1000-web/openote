@@ -1638,6 +1638,10 @@
   "@penButtonNothing": {
     "description": "Option: the pen side button does nothing."
   },
+  "penButtonPan": "Pan",
+  "@penButtonPan": {
+    "description": "Option: the pen side button moves the page instead of drawing."
+  },
   "penButtonSelect": "Select",
   "@penButtonSelect": {
     "description": "Option: the pen side button switches to the selection tool."

@@ -1168,6 +1168,9 @@ class LZh extends L {
   String get penButtonNothing => '无';
 
   @override
+  String get penButtonPan => '平移';
+
+  @override
   String get penButtonSelect => '选择';
 
   @override

@@ -1223,6 +1223,9 @@ class LEn extends L {
   String get penButtonNothing => 'Nothing';
 
   @override
+  String get penButtonPan => 'Pan';
+
+  @override
   String get penButtonSelect => 'Select';
 
   @override

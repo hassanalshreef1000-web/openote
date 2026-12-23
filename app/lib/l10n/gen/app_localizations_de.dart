@@ -1230,6 +1230,9 @@ class LDe extends L {
   String get penButtonNothing => 'Nichts';
 
   @override
+  String get penButtonPan => 'Verschieben';
+
+  @override
   String get penButtonSelect => 'Auswählen';
 
   @override

@@ -46,6 +46,7 @@ extension PenButtonActionLabel on PenButtonAction {
         PenButtonAction.lasso => l.penButtonLasso,
         PenButtonAction.eraser => l.penButtonEraser,
         PenButtonAction.select => l.penButtonSelect,
+        PenButtonAction.pan => l.penButtonPan,
         PenButtonAction.nothing => l.penButtonNothing,
       };
 }

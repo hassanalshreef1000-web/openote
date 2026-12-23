@@ -873,7 +873,7 @@ The canvas is the product; its interaction model deserves explicit rules so it s
 - **Shapes/connectors** (later).
 
 ### 8.2 Pan & zoom (CANVAS-2)
-- **Pan:** space-drag or hand tool (mouse); two-finger drag (trackpad/touch); scrollbars for both axes; middle-drag optional.
+- **Pan:** space-drag or hand tool (mouse); two-finger drag (trackpad/touch); scrollbars for both axes; middle-drag optional. A pen's side button can be set to **Pan** in Settings ▸ Pen and touch, which moves the page while the button is held — a tablet has no keyboard for space-drag *(added 2026-12-23)*.
 - **Zoom:** Ctrl/⌘-scroll, pinch, and `Ctrl +/-`; zoom centers on the cursor/pinch point. Provide **zoom-to-fit**, **reset (100%)**, and a zoom indicator.
 - Momentum/inertial scroll on touch; never trap the user with no way back to content (edge hints / minimap, CANVAS-10/12).
 - **A read-only page shown in a dialog** (Earlier versions) zooms the same way: Ctrl/⌘-scroll about the pointer, pinch, `Ctrl +/-`, and `Ctrl 0` to fit. It opens **fitted to the width, never above 100%**, and scrolls both ways with both bars showing. **− 100% +** sits in the bottom-right corner on a raised surface with a 1px border, not a shadow. Clicking the percentage fits the page again. The controls are `IconTap`, with no tooltips.
@@ -959,6 +959,7 @@ One name for each thing, in every string. "Not" lists the words the name replace
 | Name | Means | Not |
 |---|---|---|
 | **Box** | Anything placed on a page that can be selected and moved | block, object |
+| **Pan** | Moving the page under the view, not the content | scroll the page, drag the canvas |
 | **Text box** | A box of writing | |
 | **Table** | Rows and columns, inside writing | |
 | **Picture** | A still image | image |

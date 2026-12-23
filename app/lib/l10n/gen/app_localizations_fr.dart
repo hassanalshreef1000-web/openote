@@ -1229,6 +1229,9 @@ class LFr extends L {
   String get penButtonNothing => 'Rien';
 
   @override
+  String get penButtonPan => 'Déplacer';
+
+  @override
   String get penButtonSelect => 'Sélectionner';
 
   @override

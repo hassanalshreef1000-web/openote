@@ -711,6 +711,22 @@ class _PageCanvasState extends State<PageCanvas> {
         // ...or the runner read the flag off the message, which on Windows is
         // the only place it exists. See [_penBitsChanged].
         PenButtons.erases(PenButtons.bits.value, app.penButton);
+    // **A side button set to pan moves the page, whatever tool is in hand.**
+    // Checked before the eraser because a button being held down is the most
+    // specific thing the student has said about this drag. The tail is never a
+    // pan: that end of a pen is an eraser and says so itself.
+    _gesturePan = penGesturePans(
+      kind: e.kind,
+      buttons: e.buttons,
+      heldWhileHovering: (PenButtons.bits.value & PenButton.barrel) != 0,
+      penInRange: _stylusActive,
+      side: app.penButton,
+    );
+    if (_gesturePan) {
+      _panFrom = e.localPosition;
+      _noteEraser(null); // the ring belongs to the eraser, not to this
+      return;
+    }
     final pt = _clampToPagePoint(controller.screenToPage(e.localPosition));
     if (app.tool == Tool.eraser || _gestureErase) {
       _eraseFrom = null; // the press starts the sweep
@@ -794,6 +810,13 @@ class _PageCanvasState extends State<PageCanvas> {
   }
 
   void _inkMove(PointerMoveEvent e) {
+    if (_gesturePan) {
+      final was = _panFrom;
+      _panFrom = e.localPosition;
+      if (was != null) controller.panBy(e.localPosition - was);
+      setState(() {});
+      return;
+    }
     final from = _holdFrom;
     if (from != null && (e.localPosition - from).distance > kHoldToEraseSlop) {
       _stopHoldTimer(); // it moved: this is writing, not a held pen
@@ -879,6 +902,8 @@ class _PageCanvasState extends State<PageCanvas> {
     _endHoldToErase();
     _eraseUndoPushed = false;
     _eraseFrom = null;
+    _gesturePan = false;
+    _panFrom = null;
     _gestureErase = false;
     // **Never left stale.** A pen lifted (or carried out of range) while the
     // button was down would otherwise keep the canvas in erase mode, and the
@@ -935,6 +960,25 @@ class _PageCanvasState extends State<PageCanvas> {
     app.updateBlock(target);
     setState(() => _wet = null);
   }
+
+  /// **True while this gesture is moving the page rather than drawing**, set
+  /// at the press from the side button and the setting behind it.
+  ///
+  /// The owner works with a stylus on a Windows tablet: *"the sideways move
+  /// must work with the pen too, not only with a finger, mouse or trackpad."*
+  /// Space-drag already pans with a pen, but that needs a keyboard in front of
+  /// him, which is the thing a tablet does not have.
+  bool _gesturePan = false;
+
+  /// Where a pan gesture was last seen, in local coordinates.
+  Offset? _panFrom;
+
+  /// True while the side button is held and set to move the page, for the
+  /// cursor - the same "you can see what the button will do before you press"
+  /// rule the eraser ring follows.
+  bool get _penPanHeld =>
+      app.penButton == PenButtonAction.pan &&
+      (PenButtons.bits.value & PenButton.barrel) != 0;
 
   /// Where the eraser last rubbed, in page space, or null at the start of a
   /// gesture.
@@ -2403,6 +2447,8 @@ class _PageCanvasState extends State<PageCanvas> {
           _endHoldToErase();
           _gestureErase = false;
           _eraseFrom = null;
+          _gesturePan = false;
+          _panFrom = null;
           _noteEraser(null);
           _cancelWetStroke();
         },
@@ -2642,6 +2688,8 @@ class _PageCanvasState extends State<PageCanvas> {
           _noteEraser(null);
         },
         cursor: switch (app.tool) {
+          // A held side button says what this drag will do, before it starts.
+          _ when _penPanHeld => SystemMouseCursors.grab,
           // The button held means erase, whatever tool is selected.
           _ when _penErasing => SystemMouseCursors.cell,
           Tool.text => SystemMouseCursors.text,

@@ -1225,6 +1225,9 @@ class LPt extends L {
   String get penButtonNothing => 'Nada';
 
   @override
+  String get penButtonPan => 'Mover';
+
+  @override
   String get penButtonSelect => 'Selecionar';
 
   @override

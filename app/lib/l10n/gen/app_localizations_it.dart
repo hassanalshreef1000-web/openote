@@ -1230,6 +1230,9 @@ class LIt extends L {
   String get penButtonNothing => 'Niente';
 
   @override
+  String get penButtonPan => 'Spostare';
+
+  @override
   String get penButtonSelect => 'Seleziona';
 
   @override

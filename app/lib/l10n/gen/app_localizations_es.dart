@@ -1226,6 +1226,9 @@ class LEs extends L {
   String get penButtonNothing => 'Nada';
 
   @override
+  String get penButtonPan => 'Desplazar';
+
+  @override
   String get penButtonSelect => 'Seleccionar';
 
   @override

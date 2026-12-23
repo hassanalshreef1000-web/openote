@@ -49,6 +49,45 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "${{ github.workspace }}\openote-patched-windows.zip" -Force
 
+      # **So Windows can find it.** The zip has to be extracted and the exe
+      # run from the folder every time, which is not a way to open a notebook.
+      # An installer puts Openote Dev in the Start menu and in Windows search,
+      # with an uninstall entry beside it, and leaves the zip route exactly as
+      # it was: run openote.exe straight from the extracted folder if you
+      # prefer. Separate AppId from the release installer — see the .iss.
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $roots = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}")
+          $iscc = Get-ChildItem -Path $roots -Filter 'Inno Setup*' -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName 'ISCC.exe' } |
+            Where-Object { Test-Path $_ } |
+            Sort-Object { if ($_ -match 'Inno Setup\s+(\d+)') { [int]$Matches[1] } else { 0 } } |
+            Select-Object -Last 1
+          if (-not $iscc) { throw 'ISCC.exe not found - did the Inno Setup install step succeed?' }
+          $out = Join-Path $env:RUNNER_TEMP 'installer'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          & $iscc "/DAppVersion=0.0.0-dev" `
+            "/DStageDir=$env:GITHUB_WORKSPACE\app\build\windows\x64\runner\Release" `
+            "/O$out" `
+            "$env:GITHUB_WORKSPACE\packaging\windows\openote-dev.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          Get-ChildItem $out | Format-Table Name, Length
+
+      - name: Put the installer in the zip
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'installer') -Filter *.exe |
+            Select-Object -First 1
+          if (-not $setup) { throw 'no installer was produced' }
+          $root = Join-Path $env:GITHUB_WORKSPACE 'Openote-Dev-Setup.exe'
+          Copy-Item $setup.FullName $root
+          Compress-Archive -Path $root -Update `
+            -DestinationPath (Join-Path $env:GITHUB_WORKSPACE 'openote-patched-windows.zip')
+
       - uses: actions/upload-artifact@v4
         with:
           name: openote-patched-windows

@@ -2021,6 +2021,12 @@ abstract class L {
   /// **'Nothing'**
   String get penButtonNothing;
 
+  /// Option: the pen side button moves the page instead of drawing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pan'**
+  String get penButtonPan;
+
   /// Option: the pen side button switches to the selection tool.
   ///
   /// In en, this message translates to:
