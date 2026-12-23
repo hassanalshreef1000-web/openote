@@ -38,7 +38,9 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Openote
-VersionInfoVersion={#AppVersion}
+; No VersionInfoVersion: it must be numeric (a.b.c.d) and this build's version
+; is "0.0.0-dev", which is the string that is useful in Add/Remove Programs.
+; Leaving it out costs nothing; setting it to a string fails the compile.
 
 ; Per-user, like the release installer: a student on a university laptop is
 ; often not an administrator, and this never asks for a password.
