@@ -75,12 +75,16 @@ jobs:
           echo "--- installed NDKs"
           ls "$SDK/ndk" || true
 
-      # **Debug, arm64, no signing setup.** Every phone in use is arm64, the
-      # scaffold already signs release builds with the debug key, and a debug
-      # APK installs over nothing and needs no keystore in this repository. The
-      # application id stays `com.example.openote` for the same reason: it is a
-      # test build, and `docs/planning/android.md` records that it has to change
-      # before anything is released.
+      # **Release, arm64, signed with the debug key.** Every phone in use is
+      # arm64, and the scaffold's own signing config uses the debug key for
+      # release builds, so this installs like any other APK and needs no
+      # keystore in this repository. Release rather than debug because the
+      # debug build is 173 MB (ten 19 MB parts to hand over) and runs the Dart
+      # in JIT, which makes the app feel slower than it is; the release build is
+      # about 100 MB and AOT. The application id stays `com.example.openote` for
+      # the same reason it did: this is a test build, and
+      # `docs/planning/android.md` records that it has to change before a
+      # release.
       - name: Build the APK (debug, arm64)
         # Verbose on purpose while this job is new: the whole Gradle invocation
         # and its output, so a failure names a task and a version instead of one
@@ -91,7 +95,7 @@ jobs:
           NDK="$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)"
           echo "using NDK: $NDK"
           export ANDROID_NDK_HOME="$NDK"
-          flutter build apk --debug --target-platform android-arm64 -v
+          flutter build apk --release --target-platform android-arm64 -v
 
       - name: Say what was built
         run: |
