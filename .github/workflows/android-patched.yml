@@ -22,6 +22,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # **JDK 17, not the image's default.** The ubuntu image now defaults to
+      # Temurin 25, and Gradle's embedded Kotlin cannot parse "25.0.5.1" as a
+      # Java version: the build died with `IllegalArgumentException: 25.0.5.1`
+      # from `JavaVersion.parse` before a single task ran, and Gradle printed
+      # only the version, which is why it read like an NDK. The app's own
+      # compile options are Java 17, so that is the answer here.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       # The clipboard plugin (`super_clipboard`) builds a Rust library through
       # cargokit while Gradle runs, so the job needs cargo and the Android
       # target, not just Flutter. The runner image brings rustup and the NDK;
