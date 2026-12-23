@@ -899,8 +899,6 @@ class _CommandBarState extends State<CommandBar>
               for (final s in items)
                 MenuItemButton(
                   leadingIcon: Icon(s.icon, size: 18),
-                  trailingIcon:
-                      s.selected ? const Icon(Icons.check, size: 16) : null,
                   onPressed: s.onPressed,
                   child: Text(s.label),
                 ),

@@ -24,7 +24,8 @@ import '../onenote/graph_problem.dart';
 import '../model/tags.dart';
 import '../store/repository.dart' show WriteProblem, WriteProblemKind;
 import '../canvas/ink_shapes.dart' show InkShape;
-import '../state/app_state.dart' show EraserMode, SidePanelKind, TouchDrawing;
+import '../state/app_state.dart'
+    show BarDock, EraserMode, SidePanelKind, TouchDrawing;
 import 'l10n.dart';
 
 extension TagKindLabel on TagKind {
