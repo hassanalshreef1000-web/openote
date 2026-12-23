@@ -117,20 +117,35 @@ void main() {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
     await shell(t, const Size(1400, 900));
     final l = L.of(t.element(find.byType(CommandBar)));
-    // Scoped to the bar: the word may well be on a navigator row too.
-    Finder inBar(String text) => find.descendant(
-        of: find.byType(CommandBar), matching: find.text(text));
+    final bar = find.byType(CommandBar);
+
+    // What the bar actually says, and what it says on hover, collected rather
+    // than counted: a failure then reports the words instead of "expected one,
+    // found two", which is what cost a CI round trip the first time.
+    List<String> words() => t
+        .widgetList<Text>(find.descendant(of: bar, matching: find.byType(Text)))
+        .map((w) => w.data ?? '')
+        .where((w) => w.isNotEmpty)
+        .toList();
+    List<String> bubbles() => t
+        .widgetList<Tooltip>(
+            find.descendant(of: bar, matching: find.byType(Tooltip)))
+        .map((w) => w.message ?? '')
+        .toList();
 
     // The band has the room to name its four tabs.
-    expect(inBar(l.barTabHome), findsOneWidget);
+    expect(words(), contains(l.barTabHome), reason: 'the band names its tabs');
 
     await dock(t, BarDock.left);
-    // The column has no room for a name under an icon.
-    expect(inBar(l.barTabHome), findsNothing);
-    // Every control still says what it is, in a bubble.
-    expect(find.byTooltip(l.barBold), findsOneWidget);
+    // The column has no room for a name under an icon, so it names nothing...
+    expect(words(), isEmpty,
+        reason: 'the column names nothing: every word is in a bubble');
+    // ...and every control says what it is when you stop on it.
+    expect(bubbles(), contains(l.barBold),
+        reason: 'a control in the column says what it is in a bubble');
     // And the way to change the position is on the bar itself.
-    expect(find.byTooltip(l.barDockMenu), findsOneWidget);
+    expect(bubbles(), contains(l.barDockMenu),
+        reason: 'the position button is on the bar');
   });
 
   testWidgets('the choice is remembered', (t) async {

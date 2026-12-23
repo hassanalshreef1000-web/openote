@@ -6158,7 +6158,7 @@
   "@settingsBarDock": {
     "description": "Settings, Appearance: where the toolbar sits."
   },
-  "settingsBarDockHint": "Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.",
+  "settingsBarDockHint": "Above the page, or a column down one edge.",
   "@settingsBarDockHint": {
     "description": "Settings, Appearance: what the toolbar position choice does."
   },
@@ -6170,7 +6170,7 @@
   "@settingsShowToolbar": {
     "description": "Settings, Appearance: whether the toolbar is shown."
   },
-  "settingsShowToolbarHint": "Put the bar away and give the page the room. The thin strip at the edge it left from brings it back.",
+  "settingsShowToolbarHint": "Put it away; the strip at its edge brings it back.",
   "@settingsShowToolbarHint": {
     "description": "Settings, Appearance: what hiding the toolbar does, and how to bring it back."
   },
@@ -6178,7 +6178,7 @@
   "@settingsFullScreen": {
     "description": "Settings, Appearance: full screen."
   },
-  "settingsFullScreenHint": "Hide the title bar and the window's frame so the page fills the screen. F11 does the same from anywhere.",
+  "settingsFullScreenHint": "Hide the window's frame. F11 does the same.",
   "@settingsFullScreenHint": {
     "description": "Settings, Appearance: what full screen does, and the key for it."
   },

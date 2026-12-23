@@ -4651,7 +4651,7 @@ class LEn extends L {
   String get settingsBarDock => 'Toolbar position';
 
   @override
-  String get settingsBarDockHint => 'Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.';
+  String get settingsBarDockHint => 'Above the page, or a column down one edge.';
 
   @override
   String get barShowToolbar => 'Show the toolbar';
@@ -4660,13 +4660,13 @@ class LEn extends L {
   String get settingsShowToolbar => 'Show the toolbar';
 
   @override
-  String get settingsShowToolbarHint => 'Put the bar away and give the page the room. The thin strip at the edge it left from brings it back.';
+  String get settingsShowToolbarHint => 'Put it away; the strip at its edge brings it back.';
 
   @override
   String get settingsFullScreen => 'Full screen';
 
   @override
-  String get settingsFullScreenHint => 'Hide the title bar and the window\'s frame so the page fills the screen. F11 does the same from anywhere.';
+  String get settingsFullScreenHint => 'Hide the window\'s frame. F11 does the same.';
 
   @override
   String get kmToolbar => 'Show or hide the toolbar';

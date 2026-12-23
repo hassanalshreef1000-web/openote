@@ -4702,7 +4702,7 @@ class LDe extends L {
   String get settingsBarDock => 'Position der Werkzeugleiste';
 
   @override
-  String get settingsBarDockHint => 'Wie bisher über der Seite oder als senkrechte Leiste an einem Rand. Seitlich nimmt die Leiste eine Spalte ein und gibt der Seite ihre Höhe zurück. Schmale Fenster behalten die Leiste unten.';
+  String get settingsBarDockHint => 'Oben über der Seite oder als Spalte an einem Rand.';
 
   @override
   String get barShowToolbar => 'Werkzeugleiste anzeigen';
@@ -4711,13 +4711,13 @@ class LDe extends L {
   String get settingsShowToolbar => 'Werkzeugleiste anzeigen';
 
   @override
-  String get settingsShowToolbarHint => 'Blendet die Leiste aus und gibt der Seite den Platz. Der schmale Streifen an dem Rand, an dem sie war, holt sie zurück.';
+  String get settingsShowToolbarHint => 'Blendet sie aus; der Streifen am Rand holt sie zurück.';
 
   @override
   String get settingsFullScreen => 'Vollbild';
 
   @override
-  String get settingsFullScreenHint => 'Blendet Titelleiste und Fensterrahmen aus, damit die Seite den Bildschirm füllt. F11 bewirkt dasselbe von überall.';
+  String get settingsFullScreenHint => 'Blendet den Fensterrahmen aus. F11 ebenso.';
 
   @override
   String get kmToolbar => 'Werkzeugleiste ein- oder ausblenden';

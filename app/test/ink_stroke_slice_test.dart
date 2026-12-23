@@ -7,7 +7,6 @@
 // pointer handler, so the erase gesture died on imported handwriting: the ring
 // appeared, nothing was rubbed out, and the app logged an exception nobody was
 // looking at.
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openote/model/models.dart';
 

@@ -29,7 +29,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'perf_sink_native.dart'
@@ -76,6 +75,14 @@ abstract final class PerfProbe {
     if (!kPerfProbe) return;
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
     _flush = Timer.periodic(const Duration(seconds: 2), (_) => _write());
+  }
+
+  /// Stop measuring, and stop the two-second flush with it. Only ever called
+  /// by a build that started it (the probe is off everywhere else).
+  static void stop() {
+    _flush?.cancel();
+    _flush = null;
+    SchedulerBinding.instance.removeTimingsCallback(_onTimings);
   }
 
   static void _onTimings(List<FrameTiming> timings) {
