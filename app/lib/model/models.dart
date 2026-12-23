@@ -556,6 +556,34 @@ class Stroke {
     );
   }
 
+  /// **The same stroke, only the points [from]..[to)** — the area eraser's
+  /// split, in one place so the rules about the optional channels live with the
+  /// channels themselves.
+  ///
+  /// `x` and `y` are the stroke; `p` (pressure), `t` (time) and `tx`/`ty`
+  /// (tilt) are all OPTIONAL in the format, and a stroke imported from OneNote
+  /// carries an empty `t`. Slicing one of those threw `RangeError`, which killed
+  /// the erase gesture on imported handwriting: the ring showed and nothing was
+  /// rubbed out. A channel that is not there, or is shorter than the points it
+  /// belongs to, is dropped rather than sliced — a fragment without pressure or
+  /// timing still draws exactly like the stroke it came from.
+  Stroke slice(int from, int to) => Stroke(
+        tool: tool,
+        colorHex: colorHex,
+        size: size,
+        opacity: opacity,
+        x: x.sublist(from, to),
+        y: y.sublist(from, to),
+        p: _channel(p, from, to),
+        tx: _channel(tx, from, to),
+        ty: _channel(ty, from, to),
+        t: _channel(t, from, to),
+        strokeStart: strokeStart,
+      );
+
+  static List<T> _channel<T>(List<T> src, int from, int to) =>
+      src.length >= to ? src.sublist(from, to) : const [];
+
   ({double minX, double minY, double maxX, double maxY}) bounds() {
     var mnx = double.infinity, mny = double.infinity;
     var mxx = -double.infinity, mxy = -double.infinity;

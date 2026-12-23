@@ -231,8 +231,18 @@ class _PageCanvasState extends State<PageCanvas> {
       app.tool == Tool.eraser || app.penErasing || _gestureErase;
 
   /// Remember where the eraser is, for the ring. Null hides it.
+  ///
+  /// **The ring is drawn where the eraser ACTS**, not where the pointer is.
+  /// Erasing happens at the page point the press maps to, clamped to the page
+  /// (there is nothing to rub out beyond its edge), so the ring is that same
+  /// point mapped back. Before this the two disagreed by the clamp: the ring
+  /// followed the pointer off the page while the eraser stuck to the edge, and
+  /// it read as the circle not being the thing doing the erasing.
   void _noteEraser(Offset? atLocal) {
-    final next = _erasingNow ? atLocal : null;
+    final Offset? next = _erasingNow && atLocal != null
+        ? controller.pageToScreen(
+            _clampToPagePoint(controller.screenToPage(atLocal)))
+        : null;
     if (_eraserAt.value != next) _eraserAt.value = next;
   }
 
@@ -1059,6 +1069,16 @@ class _PageCanvasState extends State<PageCanvas> {
   void _eraseAt(Offset pt) {
     final from = _eraseFrom;
     _eraseFrom = pt;
+    // **A jump is not a sweep.** Samples arrive 20-40 page px apart; a pen that
+    // leaves the digitiser and comes back arrives hundreds of pixels away in
+    // one event, and sweeping that segment would rub a line across the page
+    // that nobody drew. Anything longer than a few radii is treated as a fresh
+    // contact: erase at the point it landed on and start again from there.
+    if (from != null &&
+        (from - pt).distance > kEraserRadius / controller.scale * 4) {
+      _eraseSweep(pt, pt);
+      return;
+    }
     _eraseSweep(from ?? pt, pt);
   }
 
@@ -1143,8 +1163,6 @@ class _PageCanvasState extends State<PageCanvas> {
       // The same strokes, decoded once, so the block's decode cache can be
       // refreshed in one step below instead of being thrown away.
       final outStrokes = <Stroke>[];
-      var mnx = double.infinity, mny = double.infinity;
-      var mxx = -double.infinity, mxy = -double.infinity;
       var blockChanged = false;
       for (var si = 0; si < strokes.length; si++) {
         final sj = strokes[si] as Map;
@@ -1189,28 +1207,13 @@ class _PageCanvasState extends State<PageCanvas> {
             j++;
           }
           if (j - i >= 2) {
-            final frag = Stroke(
-              tool: s.tool,
-              colorHex: s.colorHex,
-              size: s.size,
-              opacity: s.opacity,
-              x: s.x.sublist(i, j),
-              y: s.y.sublist(i, j),
-              p: s.p.isEmpty ? [] : s.p.sublist(i, j),
-              // Carry per-point channels through the split, or erasing would
-              // quietly strip tilt from the surviving runs.
-              tx: s.tx.isEmpty ? [] : s.tx.sublist(i, j),
-              ty: s.ty.isEmpty ? [] : s.ty.sublist(i, j),
-              t: s.t.sublist(i, j),
-              strokeStart: s.strokeStart,
-            );
+            // The split lives on [Stroke] itself: the per-point channels are
+            // optional and only the model knows which of them a fragment may
+            // keep. See [Stroke.slice] — slicing an absent `t` used to throw
+            // and kill the whole gesture on imported handwriting.
+            final frag = s.slice(i, j);
             out.add(frag.toJson());
             outStrokes.add(frag);
-            final bb = frag.bounds();
-            if (bb.minX < mnx) mnx = bb.minX;
-            if (bb.minY < mny) mny = bb.minY;
-            if (bb.maxX > mxx) mxx = bb.maxX;
-            if (bb.maxY > mxy) mxy = bb.maxY;
           }
           i = j;
         }
@@ -1218,24 +1221,24 @@ class _PageCanvasState extends State<PageCanvas> {
       if (blockChanged) {
         changed = true;
         bl.content[kStrokesKey] = out;
-        // Bounds from the fragments already in hand. `_refitInkBounds` used to
-        // re-decode every stroke in the block here, and the `updatedAt` bump
-        // below then threw the canvas's decode cache away, so every stroke of
-        // the block was decoded again and re-tessellated by the painter on
-        // EVERY pointer sample: the eraser fell behind the pen on a page of
-        // handwriting and caught up in jumps.
-        if (out.isNotEmpty) {
-          // No fragment was made but strokes were dropped — the bounds still
-          // have to shrink to what is left, or the block keeps a box big
-          // enough to catch the eraser where there is nothing to rub.
-          if (!mnx.isFinite) {
-            for (final s2 in outStrokes) {
-              final bb = s2.bounds();
-              if (bb.minX < mnx) mnx = bb.minX;
-              if (bb.minY < mny) mny = bb.minY;
-              if (bb.maxX > mxx) mxx = bb.maxX;
-              if (bb.maxY > mxy) mxy = bb.maxY;
-            }
+        // **The box of everything still in the block**, not of the fragments
+        // this pass happened to make. A block of three strokes, one of them
+        // rubbed, kept a box drawn around that one fragment — and that box is
+        // what the eraser's own cheap reject tests against, so the other two
+        // strokes could never be erased again: the ring passed over them and
+        // nothing happened. `_refitInkBounds` recomputed this from the JSON of
+        // every stroke, which is why it was worth avoiding; the strokes are
+        // already decoded here, so the same answer costs a min/max per stroke
+        // and nothing is re-parsed or re-tessellated.
+        if (outStrokes.isNotEmpty) {
+          var mnx = double.infinity, mny = double.infinity;
+          var mxx = -double.infinity, mxy = -double.infinity;
+          for (final s2 in outStrokes) {
+            final bb = s2.bounds();
+            if (bb.minX < mnx) mnx = bb.minX;
+            if (bb.minY < mny) mny = bb.minY;
+            if (bb.maxX > mxx) mxx = bb.maxX;
+            if (bb.maxY > mxy) mxy = bb.maxY;
           }
           if (mnx.isFinite) {
             bl
