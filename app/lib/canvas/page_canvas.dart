@@ -1196,8 +1196,20 @@ class _PageCanvasState extends State<PageCanvas> {
       // touches. This runs per pointer sample, so skipping distant blocks
       // before looking at any stroke is what keeps erasing cheap on an
       // ink-heavy page.
-      if (!_blockRect(bl).inflate(radius + _inkReach(bl)).overlaps(circle)) {
-        continue;
+      //
+      // **A block the eraser has never cut has nothing decoded**, so
+      // [_inkReach] is zero and the box being tested is the CENTRE LINE's —
+      // half a brush width smaller than the ink it holds. That made the first
+      // pass over a fresh scribble the one that misses: the ring went over the
+      // ink's outer band, the block was rejected, and the stroke was never
+      // asked. So a block the plain test was about to skip is decoded once and
+      // asked again, which costs nothing for the blocks that are nowhere near.
+      final box = _blockRect(bl);
+      if (!box.inflate(radius + _inkReach(bl)).overlaps(circle)) {
+        final reach = _widestHalfWidth(bl);
+        if (reach <= 0 || !box.inflate(radius + reach).overlaps(circle)) {
+          continue;
+        }
       }
       final strokes = InkStorage.strokesOf(bl.content);
       // Reuse the decoded strokes rather than re-parsing JSON per sample.
@@ -1293,8 +1305,17 @@ class _PageCanvasState extends State<PageCanvas> {
   double _inkReach(Block bl) {
     final hit = _strokeCache[bl.id];
     if (hit == null) return 0;
+    return _widestHalfWidthOf(hit.strokes);
+  }
+
+  /// The widest half width of the ink in [bl], decoding it if this is the first
+  /// time. Only ever reached for a block the cached test was about to skip, so
+  /// the decode is paid once per block rather than once per sample.
+  double _widestHalfWidth(Block bl) => _widestHalfWidthOf(_strokesOf(bl));
+
+  static double _widestHalfWidthOf(List<Stroke> strokes) {
     var widest = 0.0;
-    for (final s in hit.strokes) {
+    for (final s in strokes) {
       final hw = EraserService.halfWidth(s);
       if (hw > widest) widest = hw;
     }
