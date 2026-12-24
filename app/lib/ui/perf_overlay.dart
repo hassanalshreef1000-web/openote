@@ -37,18 +37,23 @@ class PerfOverlay extends StatelessWidget {
                 if (text == null || text.isEmpty) {
                   return const SizedBox.shrink();
                 }
+                // The theme's own inverse pair, which is the one combination
+                // guaranteed to be readable over the page in either theme: a
+                // diagnostics panel does not get to invent colours the style
+                // guide has not agreed to (and the theme ratchet counts them).
+                final scheme = Theme.of(context).colorScheme;
                 return Container(
                   constraints: const BoxConstraints(maxWidth: 320),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xD9000000),
+                    color: scheme.inverseSurface.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     text,
-                    style: const TextStyle(
-                      color: Color(0xFFEDEDED),
+                    style: TextStyle(
+                      color: scheme.onInverseSurface,
                       fontSize: 11,
                       height: 1.35,
                       fontFamily: 'monospace',
