@@ -127,6 +127,18 @@ enum EraserMode {
   // The names live in `lib/l10n/labels.dart` as `EraserModeLabel.label(L)`.
 }
 
+/// The eraser's radius in page units: what it starts at, and the range the
+/// slider and presets work in.
+///
+/// 12 page px is about a fingertip on a phone at 100%, and it is what the old
+/// constant erased, so nobody's muscle memory changes. The maximum is generous
+/// on purpose: rubbing out a whole page of imported handwriting is a real thing
+/// people do, and the presets are the sizes worth one tap.
+const double kDefaultEraserSize = 12;
+const double kMinEraserSize = 3;
+const double kMaxEraserSize = 60;
+
+
 /// Where the toolbar sits, chosen by the user.
 ///
 /// **A choice, not a default somebody picked for them.** The owner draws on a
@@ -6810,6 +6822,31 @@ class AppState extends ChangeNotifier
     // Re-open the editing session so the change is visible immediately rather
     // than at the next block.
     docRevision++;
+    notifyListeners();
+  }
+
+  /// **How big the eraser is, in PAGE units.**
+  ///
+  /// It used to be a constant in `page_canvas.dart` doing two jobs at once: the
+  /// page-space radius it erased within AND the screen-space radius its ring was
+  /// drawn at. So the ring never grew when the page was zoomed, and the size
+  /// control in the bar (which sets [penSize]) had nothing to do with the
+  /// eraser at all. Reported: *"You change its size that doesn't appear and when
+  /// you zoom it must become bigger but it stays the same size."*
+  ///
+  /// Page units, like [penSize] and for the same reason: the eraser is a thing
+  /// on the page, not a cursor on the glass. The approach - and the preset list
+  /// below - is HasanMajid/open-note's (MIT), which sizes its eraser the same
+  /// way; see `canvas/eraser_service.dart`.
+  ///
+  /// Session-scoped like [penSize]: a setting you are using, not a preference
+  /// you chose once.
+  double eraserSize = kDefaultEraserSize;
+
+  void setEraserSize(double v) {
+    final next = v.clamp(kMinEraserSize, kMaxEraserSize).toDouble();
+    if (eraserSize == next) return;
+    eraserSize = next;
     notifyListeners();
   }
 

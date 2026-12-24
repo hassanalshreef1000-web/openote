@@ -28,6 +28,7 @@ import 'canvas_controller.dart';
 import 'ink_ops.dart';
 import 'ink_shapes.dart';
 import 'media_drop.dart';
+import 'eraser_service.dart';
 import 'ink_painter.dart';
 import 'page_title_view.dart';
 import 'portal_view.dart';
@@ -108,8 +109,6 @@ enum _DragMode { none, pending, marquee, moveSelection, pan }
 /// under the pointer has to be the same size as the thing it is advertising:
 /// *"id like to have a faint outline of the eraser when its being used so
 /// that people can see the AoE"*. A ring that lied would be worse than none.
-const double kEraserRadius = 12.0;
-
 /// How big the hovering pen's ring is, in screen pixels.
 ///
 /// Screen pixels rather than page units, and not scaled by zoom, for the same
@@ -847,7 +846,6 @@ class _PageCanvasState extends State<PageCanvas> {
       _heldToErase = true;
     });
     app.setPenErasing(true);
-    _eraseFrom = null; // a new gesture: do not sweep from the last one
     _eraseAt(controller.screenToPage(localPos));
   }
 
@@ -888,7 +886,6 @@ class _PageCanvasState extends State<PageCanvas> {
     }
     final pt = _clampToPagePoint(controller.screenToPage(e.localPosition));
     if (app.tool == Tool.eraser || _gestureErase) {
-      _eraseFrom = null; // the press starts the sweep
       _eraseAt(pt);
       return;
     }
@@ -1064,7 +1061,6 @@ class _PageCanvasState extends State<PageCanvas> {
   void _inkUp(PointerUpEvent e) {
     _endHoldToErase();
     _eraseUndoPushed = false;
-    _eraseFrom = null;
     _gesturePan = false;
     _panFrom = null;
     _gestureErase = false;
@@ -1143,91 +1139,28 @@ class _PageCanvasState extends State<PageCanvas> {
       app.penButton == PenButtonAction.pan &&
       (PenButtons.bits.value & PenButton.barrel) != 0;
 
-  /// Where the eraser last rubbed, in page space, or null at the start of a
-  /// gesture.
+  /// **Erase at [pt], in page coordinates.**
   ///
-  /// **A swipe is a line, not a row of discs.** Pen samples arrive 20-40 page
-  /// px apart while the eraser is [kEraserRadius] wide, so treating each
-  /// sample as its own circle left the ink between two samples untouched: a
-  /// quick rub passed straight over a stroke and took nothing, then a slower
-  /// one took a lump out of it. Reported as the area eraser behaving oddly.
-  Offset? _eraseFrom;
-
-  /// Rub from the last sample to this one.
+  /// One circle per sample, which is the model the eraser is taken from (see
+  /// `canvas/eraser_service.dart`): the eraser is a size ON THE PAGE, the cut
+  /// is exact at the circle's edge, and the radius comes from
+  /// [AppState.eraserSize] in page units. Zooming in does not change how much
+  /// of the page one pass takes, and the ring drawn from the same number grows
+  /// with the page, which is what was reported missing.
   void _eraseAt(Offset pt) {
-    final from = _eraseFrom;
-    _eraseFrom = pt;
-    // **A jump is not a sweep.** Samples arrive 20-40 page px apart; a pen that
-    // leaves the digitiser and comes back arrives hundreds of pixels away in
-    // one event, and sweeping that segment would rub a line across the page
-    // that nobody drew. Anything longer than a few radii is treated as a fresh
-    // contact: erase at the point it landed on and start again from there.
-    if (from != null &&
-        (from - pt).distance > kEraserRadius / controller.scale * 4) {
-      _eraseSweep(pt, pt);
-      return;
-    }
-    _eraseSweep(from ?? pt, pt);
-  }
-
-  /// SQUARED distance from [p] to the segment [a]-[b]. Zero-length segments
-  /// fall back to the distance from the point, which is the same answer. No
-  /// sqrt, because this runs for every point of every stroke on every sample.
-  static double _distSqToSegment(Offset p, Offset a, Offset b) {
-    final abx = b.dx - a.dx, aby = b.dy - a.dy;
-    final len2 = abx * abx + aby * aby;
-    if (len2 <= 1e-9) {
-      final dx = p.dx - a.dx, dy = p.dy - a.dy;
-      return dx * dx + dy * dy;
-    }
-    final t = (((p.dx - a.dx) * abx + (p.dy - a.dy) * aby) / len2)
-        .clamp(0.0, 1.0);
-    final dx = p.dx - (a.dx + abx * t), dy = p.dy - (a.dy + aby * t);
-    return dx * dx + dy * dy;
-  }
-
-  /// Does the stroke segment [p0]-[p1] come within [r2] (squared radius) of
-  /// the eraser's own sweep [a]-[b]? Four point-to-segment tests, which is the
-  /// pair of capsules this is asking about.
-  static bool _sweepCrosses(
-          Offset p0, Offset p1, Offset a, Offset b, double r2) =>
-      _distSqToSegment(p0, a, b) <= r2 ||
-      _distSqToSegment(p1, a, b) <= r2 ||
-      _distSqToSegment(a, p0, p1) <= r2 ||
-      _distSqToSegment(b, p0, p1) <= r2;
-
-  /// True area-erase (INK-6, Ink Spec §2): remove the ink under the eraser's
-  /// swept disc and split surviving runs into fresh strokes.
-  ///
-  /// Two things it does that the point-per-sample version did not:
-  ///
-  /// * The eraser sweeps the segment between two samples, so a fast rub erases
-  ///   continuously instead of leaving a dotted trail.
-  /// * A stroke is cut where the eraser CROSSES it, not only where it lands on
-  ///   a sampled point. A stroke drawn quickly has points far apart, and the
-  ///   line between two of them is still drawn: without the cut, rubbing over
-  ///   that line left it there, and the stroke then vanished in one lump as
-  ///   soon as a sample fell inside it.
-  void _eraseSweep(Offset a, Offset b) {
-    final radius = kEraserRadius / controller.scale;
-    final r2 = radius * radius;
-    // The box the sweep can touch, for pruning the crossing test.
-    final sweepBox = Rect.fromPoints(a, b).inflate(radius);
+    final radius = app.eraserSize;
+    final circle = Rect.fromCircle(center: pt, radius: radius);
     // INK-6: 'area' rubs ink out mid-stroke (splitting survivors); 'stroke'
     // removes any stroke the eraser touches whole, the mode that makes
     // cleaning up a scratched-out word one swipe instead of twenty.
     final wholeStroke = app.eraserMode == EraserMode.stroke;
-    // Undo is pushed once per gesture, and only when there is ink the sweep
-    // could touch — the same test the loop below uses, so nothing can be
-    // erased without an undo step behind it. A tap on blank page used to leave
-    // an undo step that did nothing, which reads as undo being broken once.
+    // Undo is pushed once per gesture, and only when there is ink the circle
+    // could touch. A tap on blank page used to leave an undo step that did
+    // nothing, which reads as undo being broken once.
     if (!_eraseUndoPushed) {
       for (final bl in app.blocks) {
         if (bl.type != BlockType.ink) continue;
-        final reach = _blockRect(bl).inflate(radius);
-        if (reach.contains(a) ||
-            reach.contains(b) ||
-            reach.overlaps(sweepBox)) {
+        if (_blockRect(bl).inflate(radius).overlaps(circle)) {
           app.pushUndo();
           _eraseUndoPushed = true;
           break;
@@ -1240,16 +1173,11 @@ class _PageCanvasState extends State<PageCanvas> {
       // touches. This runs per pointer sample, so skipping distant blocks
       // before looking at any stroke is what keeps erasing cheap on an
       // ink-heavy page.
-      final reach = _blockRect(bl).inflate(radius);
-      if (!reach.contains(a) && !reach.contains(b) && !reach.overlaps(sweepBox)) {
-        continue;
-      }
+      if (!_blockRect(bl).inflate(radius).overlaps(circle)) continue;
       final strokes = InkStorage.strokesOf(bl.content);
       // Reuse the decoded strokes rather than re-parsing JSON per sample.
       final decoded = _strokesOf(bl);
       final out = <Map<String, dynamic>>[];
-      // The same strokes, decoded once, so the block's decode cache can be
-      // refreshed in one step below instead of being thrown away.
       final outStrokes = <Stroke>[];
       var blockChanged = false;
       for (var si = 0; si < strokes.length; si++) {
@@ -1257,11 +1185,18 @@ class _PageCanvasState extends State<PageCanvas> {
         final s = si < decoded.length
             ? decoded[si]
             : Stroke.fromJson(sj.cast<String, dynamic>());
-        final n = s.x.length;
-        // Per point: is it clear of the eraser's sweep?
-        final keep = List<bool>.generate(n,
-            (i) => _distSqToSegment(Offset(s.x[i], s.y[i]), a, b) >= r2);
-        if (!keep.contains(false)) {
+        if (wholeStroke) {
+          if (EraserService.hitTestStroke(s, pt, radius)) {
+            blockChanged = true;
+            continue;
+          }
+          out.add(sj.cast<String, dynamic>());
+          outStrokes.add(s);
+          continue;
+        }
+        // The area eraser: exact slices, in page units.
+        final fragments = EraserService.sliceStroke(s, pt, radius);
+        if (fragments.length == 1 && identical(fragments.first, s)) {
           // Untouched. The very map and the very Stroke object are kept, so
           // the painter's outline cache still holds for it.
           out.add(sj.cast<String, dynamic>());
@@ -1269,41 +1204,9 @@ class _PageCanvasState extends State<PageCanvas> {
           continue;
         }
         blockChanged = true;
-        if (wholeStroke) {
-          // Touched at all → the whole stroke goes; no splitting.
-          continue;
-        }
-        // Split surviving runs into new strokes (fresh ids per spec §2),
-        // breaking wherever the eraser crossed the line between two points.
-        var i = 0;
-        while (i < n) {
-          if (!keep[i]) {
-            i++;
-            continue;
-          }
-          var j = i + 1;
-          while (j < n && keep[j]) {
-            final p0 = Offset(s.x[j - 1], s.y[j - 1]);
-            final p1 = Offset(s.x[j], s.y[j]);
-            // Only the segments near the eraser are worth the four distance
-            // tests; the box rejects the rest for the price of a comparison.
-            if (Rect.fromLTRB(math.min(p0.dx, p1.dx), math.min(p0.dy, p1.dy),
-                    math.max(p0.dx, p1.dx), math.max(p0.dy, p1.dy))
-                .overlaps(sweepBox)) {
-              if (_sweepCrosses(p0, p1, a, b, r2)) break;
-            }
-            j++;
-          }
-          if (j - i >= 2) {
-            // The split lives on [Stroke] itself: the per-point channels are
-            // optional and only the model knows which of them a fragment may
-            // keep. See [Stroke.slice] — slicing an absent `t` used to throw
-            // and kill the whole gesture on imported handwriting.
-            final frag = s.slice(i, j);
-            out.add(frag.toJson());
-            outStrokes.add(frag);
-          }
-          i = j;
+        for (final f in fragments) {
+          out.add(f.toJson());
+          outStrokes.add(f);
         }
       }
       if (blockChanged) {
@@ -1311,13 +1214,10 @@ class _PageCanvasState extends State<PageCanvas> {
         bl.content[kStrokesKey] = out;
         // **The box of everything still in the block**, not of the fragments
         // this pass happened to make. A block of three strokes, one of them
-        // rubbed, kept a box drawn around that one fragment — and that box is
+        // rubbed, kept a box drawn around that one fragment - and that box is
         // what the eraser's own cheap reject tests against, so the other two
         // strokes could never be erased again: the ring passed over them and
-        // nothing happened. `_refitInkBounds` recomputed this from the JSON of
-        // every stroke, which is why it was worth avoiding; the strokes are
-        // already decoded here, so the same answer costs a min/max per stroke
-        // and nothing is re-parsed or re-tessellated.
+        // nothing happened.
         if (outStrokes.isNotEmpty) {
           var mnx = double.infinity, mny = double.infinity;
           var mxx = -double.infinity, mxy = -double.infinity;
@@ -2606,6 +2506,7 @@ class _PageCanvasState extends State<PageCanvas> {
                         // however doesnt show the outline as it gets drawn."*
                         lasso: _lasso == null ? null : List.of(_lasso!),
                         eraserAt: _eraserAt,
+                        eraserRadiusPage: app.eraserSize,
                         hoverAt: _hoverAt,
                         color: Theme.of(context).colorScheme.primary,
                         halo: context.surfaces.canvas,
@@ -2734,7 +2635,6 @@ class _PageCanvasState extends State<PageCanvas> {
           _endOrRebasePinch();
           _endHoldToErase();
           _gestureErase = false;
-          _eraseFrom = null;
           _gesturePan = false;
           _panFrom = null;
           _noteEraser(null);
@@ -3178,6 +3078,7 @@ class OverlayPainter extends CustomPainter {
     required this.color,
     required this.halo,
     required this.eraserAt,
+    required this.eraserRadiusPage,
     required this.hoverAt,
     this.inkShift,
   }) : super(repaint: Listenable.merge([eraserAt, hoverAt, inkShift]));
@@ -3205,6 +3106,11 @@ class OverlayPainter extends CustomPainter {
   /// stroke uses.
   final ValueNotifier<Offset?> eraserAt;
 
+  /// **How big the eraser is, in page units.** The ring is this times the
+  /// zoom, so it grows with the page it is erasing. One number shared with
+  /// `_eraseAt`, so what is drawn and what is rubbed can never disagree.
+  final double eraserRadiusPage;
+
   /// **Where the hovering pen is, in screen space.** A phone or tablet that
   /// hides the system cursor for an external pen tablet has nothing else on
   /// the screen saying where the nib will land. Same notifier discipline as
@@ -3222,25 +3128,30 @@ class OverlayPainter extends CustomPainter {
     final rub = eraserAt.value;
     if (rub != null) {
       // Faint, and a ring rather than a disc: it has to say where the edge is
-      // without hiding the ink it is about to take. The radius does not scale
-      // with zoom because the eraser does not either — `_eraseAt` divides by
-      // the scale, which is the same thing said the other way round.
+      // without hiding the ink it is about to take.
+      //
+      // **Drawn at the page size times the zoom**, which is the whole of the
+      // reported bug: the eraser is a size on the page, so zooming in must make
+      // the ring bigger on the glass, exactly as the ink around it grows. A
+      // screen-fixed ring said "this much of your screen", which is not what
+      // the eraser takes.
+      final rubRadius = eraserRadiusPage * controller.scale;
       canvas.drawCircle(
           rub,
-          kEraserRadius,
+          rubRadius,
           Paint()
             ..style = PaintingStyle.fill
             ..color = color.withValues(alpha: .07));
       canvas.drawCircle(
           rub,
-          kEraserRadius,
+          rubRadius,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.5
             ..color = halo.withValues(alpha: .8));
       canvas.drawCircle(
           rub,
-          kEraserRadius,
+          rubRadius,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1
@@ -3353,6 +3264,7 @@ class OverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant OverlayPainter old) =>
       old.eraserAt != eraserAt ||
+      old.eraserRadiusPage != eraserRadiusPage ||
       old.hoverAt != hoverAt ||
       old.marquee != marquee ||
       old.inkSelections.length != inkSelections.length ||

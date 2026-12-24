@@ -1,0 +1,160 @@
+// **The eraser's two acceptance cases, plus what "page units" means.**
+//
+// The eraser is taken whole from HasanMajid/open-note (MIT); see
+// `lib/canvas/eraser_service.dart` for what that means and why. Two bugs were
+// fixed in the version this replaced, and the point of these tests is that
+// taking someone else's code does not quietly bring either of them back:
+//
+//  1. Rubbing over a block of several strokes must not leave the untouched
+//     strokes unerasable. That bug was the block's box being refitted from the
+//     fragments of one pass, so the eraser's own cheap reject test then skipped
+//     the block for ever. What the SERVICE has to promise for that is that a
+//     stroke the circle misses comes back as the very same object, so the
+//     caller keeps it and its geometry.
+//  2. Erasing imported handwriting whose strokes carry no timing or pressure
+//     must not crash. That is the empty `t`/`p` case below.
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:openote/canvas/eraser_service.dart';
+import 'package:openote/model/models.dart';
+
+/// A stroke from a list of points, with the optional channels only when asked
+/// for - imported handwriting has neither pressure nor timing.
+Stroke _stroke(List<Offset> pts,
+    {bool pressure = false, bool timing = false}) {
+  return Stroke(
+    tool: 'pen',
+    colorHex: '#211F1B',
+    size: 2.5,
+    x: [for (final p in pts) p.dx],
+    y: [for (final p in pts) p.dy],
+    p: pressure ? [for (var i = 0; i < pts.length; i++) 0.5] : const [],
+    t: timing ? [for (var i = 0; i < pts.length; i++) i * 8] : const [],
+  );
+}
+
+/// A straight line of [n] points, [step] apart, along x at [y].
+List<Offset> _line(int n, {double step = 4, double y = 50}) =>
+    [for (var i = 0; i < n; i++) Offset(i * step, y)];
+
+void main() {
+  group('the circle that misses', () {
+    test('returns the very same stroke, so the caller keeps it untouched', () {
+      final s = _stroke(_line(20));
+      final out = EraserService.sliceStroke(s, const Offset(0, 500), 12);
+      expect(out.length, 1);
+      expect(identical(out.first, s), isTrue,
+          reason: 'a stroke the eraser missed must not be rebuilt');
+      expect(EraserService.hitTestStroke(s, const Offset(0, 500), 12), isFalse);
+    });
+  });
+
+  group('the two acceptance cases', () {
+    test('rubbing one stroke leaves its neighbours untouched and intact', () {
+      // A block of three parallel lines, the way a paragraph of handwriting
+      // sits: rub the middle one and the other two must survive exactly.
+      final top = _stroke(_line(40, y: 20));
+      final middle = _stroke(_line(40, y: 40));
+      final bottom = _stroke(_line(40, y: 60));
+
+      final after = [
+        for (final s in [top, middle, bottom])
+          ...EraserService.sliceStroke(s, const Offset(80, 40), 10),
+      ];
+
+      expect(identical(after.first, top), isTrue,
+          reason: 'the stroke above the eraser was rebuilt');
+      expect(identical(after.last, bottom), isTrue,
+          reason: 'the stroke below the eraser was rebuilt');
+      // The middle one is cut in two, and both halves are real strokes with
+      // geometry the block's box can be refitted from.
+      expect(after.length, 4);
+      for (final s in after) {
+        expect(s.x.length, greaterThan(1));
+        final b = s.bounds();
+        expect(b.maxX, greaterThan(b.minX));
+      }
+    });
+
+    test('imported handwriting with no timing or pressure does not throw', () {
+      final s = _stroke(_line(60));
+      expect(s.t, isEmpty);
+      expect(s.p, isEmpty);
+
+      final out = EraserService.sliceStroke(s, const Offset(100, 50), 12);
+      expect(out, isNotEmpty);
+      for (final f in out) {
+        expect(f.x.length, greaterThan(1));
+        expect(f.t, isEmpty, reason: 'no timing to carry');
+        expect(f.p, isEmpty, reason: 'no pressure to carry');
+      }
+      // And the same for the whole-stroke eraser's hit test.
+      expect(EraserService.hitTestStroke(s, const Offset(100, 50), 12), isTrue);
+    });
+
+    test('a stroke with timing keeps it, cut at the circle', () {
+      final s = _stroke(_line(60), pressure: true, timing: true);
+      final out = EraserService.sliceStroke(s, const Offset(100, 50), 12);
+      expect(out.length, 2);
+      for (final f in out) {
+        expect(f.t.length, f.x.length);
+        expect(f.p.length, f.x.length);
+      }
+      // The cut is at the circle's edge, not at the nearest sample: the gap
+      // between the two fragments is about the diameter of the circle.
+      final left = out.first.bounds().maxX;
+      final right = out.last.bounds().minX;
+      expect(right - left, closeTo(24, 2),
+          reason: 'the ink should stop at the eraser, not at a sample');
+    });
+  });
+
+  group('page units', () {
+    test('a bigger radius erases more of the same stroke', () {
+      final s = _stroke(_line(200));
+      int remaining(double r) {
+        var points = 0;
+        for (final f in EraserService.sliceStroke(s, const Offset(200, 50), r)) {
+          points += f.x.length;
+        }
+        return points;
+      }
+
+      expect(remaining(8), greaterThan(remaining(30)),
+          reason: 'the radius is a length on the page, so it has to bite');
+    });
+
+    test('the hit test and the slice agree about a near miss', () {
+      final s = _stroke(_line(50, y: 0));
+      // Just outside the radius, straight above the line.
+      final near = Offset(100, 9.5);
+      expect(EraserService.hitTestStroke(s, near, 9), isFalse);
+      expect(EraserService.sliceStroke(s, near, 9).length, 1);
+
+      final on = Offset(100, 0);
+      expect(EraserService.hitTestStroke(s, on, 9), isTrue);
+    });
+
+    test('a dot inside the circle goes, a dot outside stays', () {
+      final dot = _stroke([const Offset(10, 10)]);
+      expect(EraserService.sliceStroke(dot, const Offset(10, 10), 5), isEmpty);
+      expect(EraserService.sliceStroke(dot, const Offset(40, 40), 5).length, 1);
+    });
+  });
+
+  test('a zig-zag is cut once per crossing, not once per point', () {
+    // A dense scribble: 400 points within 200px, the shape a full-page
+    // scribble makes. One small circle in the middle must cut it in two.
+    final pts = [
+      for (var i = 0; i < 400; i++)
+        Offset(i * 0.5, 50 + 8 * math.sin(i / 3)),
+    ];
+    final s = _stroke(pts);
+    final out = EraserService.sliceStroke(s, const Offset(100, 50), 6);
+    expect(out.length, 2);
+    expect(out.first.x.length + out.last.x.length, lessThan(400));
+  });
+}

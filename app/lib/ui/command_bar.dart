@@ -1166,6 +1166,53 @@ class _CommandBarState extends State<CommandBar>
   }
 
   /// Everything the Write row has, in a sheet, in groups with big targets.
+  /// **One size control, for whichever tool is in hand.**
+  ///
+  /// The eraser has its own size in page units ([AppState.eraserSize]) and the
+  /// pen has [AppState.penSize]. Until this existed the Draw tab always showed
+  /// the PEN's size, so with the eraser in hand changing it did nothing at all
+  /// - reported as *"you change its size that doesn't appear"*. The eraser's
+  /// presets are HasanMajid/open-note's (MIT), which sizes its eraser the same
+  /// way; see `canvas/eraser_service.dart`.
+  ///
+  /// No exact-size slider for the eraser: that dialog is written around
+  /// `penSize` and its dot preview, and a slider for a radius would need its
+  /// own dialog for no gain - the four presets cover the range people use.
+  Widget _sizeControl(BuildContext context, L l) {
+    final eraser = app.tool == Tool.eraser;
+    final sizes = eraser ? kEraserSizes : kPenSizes;
+    void pick(double v) {
+      if (eraser) {
+        app.setEraserSize(v);
+      } else {
+        app.penSize = v;
+        app.refresh();
+      }
+    }
+
+    return namedControl(
+      context,
+      icon: Icons.line_weight,
+      label: l.drawSize,
+      dropdown: true,
+      inline: PenSizeButton(
+        app: app,
+        sizes: sizes,
+        label: _penSizeLabel,
+        value: eraser ? app.eraserSize : null,
+        onPicked: eraser ? pick : null,
+        onExact: eraser ? null : (c) => _showExactPenSize(c, app),
+      ),
+      submenu: [
+        for (final v in sizes)
+          ToolbarSubmenuItem(
+              icon: Icons.line_weight,
+              label: _penSizeLabel(v),
+              onPressed: () => pick(v)),
+      ],
+    );
+  }
+
   void _showFormatSheet(BuildContext context) {
     _hideKeyboard();
     final l = L.of(context);
@@ -1810,28 +1857,7 @@ class _CommandBarState extends State<CommandBar>
       if (app.pickingInkColor)
         _hint(context, l.barInkPickingHint)
       else
-        namedControl(
-          context,
-          icon: Icons.line_weight,
-          label: l.drawSize,
-          dropdown: true,
-          inline: PenSizeButton(
-            app: app,
-            sizes: kPenSizes,
-            label: _penSizeLabel,
-            onExact: (c) => _showExactPenSize(c, app),
-          ),
-          submenu: [
-            for (final v in kPenSizes)
-              ToolbarSubmenuItem(
-                  icon: Icons.line_weight,
-                  label: _penSizeLabel(v),
-                  onPressed: () {
-                    app.penSize = v;
-                    app.refresh();
-                  }),
-          ],
-        ),
+        _sizeControl(context, l),
       // What a tool needs while it is in hand. Transient: these come and go
       // with the tool, so they never decide whether the names fit.
       if (app.tool == Tool.eraser) ...[
@@ -2854,6 +2880,13 @@ class _EquationTab extends StatelessWidget {
 }
 
 const List<double> kPenSizes = [1, 2.5, 5, 8];
+
+/// The eraser's presets, in PAGE units (a radius).
+///
+/// The same four sizes HasanMajid/open-note offers (MIT): a nib-sized one for
+/// tidying a letter, two middle ones for words, and a big one for clearing a
+/// page of imported handwriting.
+const List<double> kEraserSizes = [8, 16, 28, 45];
 
 /// One thickness, drawn at that thickness.
 
