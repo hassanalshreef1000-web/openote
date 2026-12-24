@@ -37,25 +37,40 @@ void main() {
     expect(paths.length, 1);
   });
 
-  test('a long wet stroke is drawn in pieces, and the settled ones stay put',
+  test('a long wet stroke keeps its settled ink and only re-solves the end',
       () {
     final s = _stroke(60);
     final cache = WetOutlineCache();
     final first = InkPainter.debugWetPaths(s, cache);
-    expect(first.length, greaterThan(1),
-        reason: 'settled pieces plus the live end');
+    expect(first.length, 2, reason: 'the settled ink and the live end');
+    final settledWidth = first.first.getBounds().width;
 
     _grow(s, 200);
     final second = InkPainter.debugWetPaths(s, cache);
 
-    // The pieces already solved are the same paths, not the same shape solved
-    // again: that reuse is the whole of the saving.
-    for (var i = 0; i < first.length - 1 && i < second.length - 1; i++) {
-      expect(identical(first[i], second[i]), isTrue,
-          reason: 'piece $i was solved again');
-    }
-    expect(second.length, greaterThan(first.length),
+    // The settled ink is the same PATH, not the same shape solved again: it is
+    // one path that grows by a piece at a time, which is what lets its layer
+    // stay cached between samples.
+    expect(identical(first.first, second.first), isTrue,
+        reason: 'the settled ink was solved into a new path');
+    expect(second.first.getBounds().width, greaterThan(settledWidth),
         reason: 'the stroke grew, so more of it has settled');
+    expect(second.length, 2,
+        reason: 'still one settled path and one live end');
+  });
+
+  test('the live end does not redraw the settled ink', () {
+    final s = _stroke(400);
+    final cache = WetOutlineCache();
+    final paths = InkPainter.debugWetPaths(s, cache);
+    expect(paths.length, 2);
+    // This is the whole of the lag fix: the layer that repaints per sample
+    // carries the end of the stroke, not the scribble behind it.
+    expect(paths.last.getBounds().contains(Offset(s.x.first, s.y.first)),
+        isFalse,
+        reason: 'the live end still covers the whole stroke');
+    expect(cache.baked, greaterThan(300),
+        reason: 'the settled part should be most of a 400-point stroke');
   });
 
   test('the newest point is drawn, at every sample', () {

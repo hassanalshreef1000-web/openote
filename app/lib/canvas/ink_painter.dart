@@ -127,9 +127,10 @@ class InkPainter extends CustomPainter {
     PerfProbe.done(committed ? 'inkCommitted' : 'inkWet', sw);
   }
 
-  void _paintStroke(Canvas canvas, Stroke s,
-      {required bool cache, Offset shift = Offset.zero}) {
-    if (s.x.isEmpty) return;
+  /// **The paint a stroke draws with.** One place, so the settled wet layer,
+  /// the live end and the committed layer cannot disagree about the colour,
+  /// the opacity or the blend mode of one stroke.
+  Paint paintForStroke(Stroke s, {Offset shift = Offset.zero}) {
     final base =
         s.colorHex == 'auto' ? autoFor(s, shift: shift) : colorFromHex(s.colorHex);
     final paint = Paint()
@@ -139,11 +140,19 @@ class InkPainter extends CustomPainter {
     if (s.tool == 'highlighter') {
       paint.blendMode = BlendMode.multiply;
     }
+    return paint;
+  }
+
+  void _paintStroke(Canvas canvas, Stroke s,
+      {required bool cache, Offset shift = Offset.zero}) {
+    if (s.x.isEmpty) return;
+    final paint = paintForStroke(s, shift: shift);
     if (!cache) {
-      // The stroke under the pen: pieces, most of them solved once.
-      for (final path in _wetPaths(s, _wetOutlines[s] ??= WetOutlineCache())) {
-        canvas.drawPath(path, paint);
-      }
+      // **The live end only.** What has settled is drawn by its own layer
+      // ([WetSettledPainter]) and is not redrawn per sample; this layer pays
+      // for the tail and nothing else, whatever the stroke's length.
+      final tail = _wetTail(s, cacheFor(s));
+      if (tail != null) canvas.drawPath(tail, paint);
       return;
     }
     final path = _outlines[s] ??= _outlineRange(s, 0, s.x.length);
@@ -210,37 +219,33 @@ class InkPainter extends CustomPainter {
 
   /// The paths that draw [s] as it stands: the settled pieces, then the live
   /// end. [c] carries what has already been solved between frames.
-  static List<Path> _wetPaths(Stroke s, WetOutlineCache c) {
+  /// The live end of [s]: everything behind [WetOutlineCache.baked] is already
+  /// in [WetOutlineCache.settledPath] and must not be drawn twice.
+  static Path? _wetTail(Stroke s, WetOutlineCache c) {
     final n = s.x.length;
-    if (c.baked > n) {
-      // The object was reused for a shorter stroke (an undo, a new line on the
-      // same buffer): nothing it holds can be trusted.
-      c.settled.clear();
-      c.baked = 0;
-    }
-    if (!_chunkable(s) || n <= _chunk + _settleTail) {
-      final whole = _outlineRange(s, 0, n);
-      return whole == null ? const [] : [whole];
-    }
-    final tailFrom = n - _settleTail;
-    while (c.baked + _chunk <= tailFrom) {
-      // Two points of overlap, so a piece and the next share more than an
-      // edge: `streamline` restarts at a piece's first point, and the overlap
-      // keeps that slightly less-smoothed start inside the previous piece.
-      final path =
-          _outlineRange(s, c.baked < 2 ? 0 : c.baked - 2, c.baked + _chunk);
-      if (path != null) c.settled.add(path);
-      c.baked += _chunk;
-    }
-    final tail = _outlineRange(s, c.baked < 2 ? 0 : c.baked - 2, n);
-    return [for (final p in c.settled) p, if (tail != null) tail];
+    if (!_chunkable(s) || c.settledPath == null) return _outlineRange(s, 0, n);
+    // Two points of overlap with the last settled piece, so the seam is inside
+    // ink rather than beside it: `streamline` restarts at a range's first
+    // point, and the overlap keeps that slightly less-smoothed start covered.
+    return _outlineRange(s, c.baked < 2 ? 0 : c.baked - 2, n);
   }
 
-  /// Visible for tests: the pieces a wet stroke draws, with a cache the caller
-  /// keeps across calls (the app keeps one per stroke).
+  /// Visible for tests: what a wet stroke draws, settled part first, with a
+  /// cache the caller keeps across calls (the app keeps one per stroke).
   @visibleForTesting
-  static List<Path> debugWetPaths(Stroke s, WetOutlineCache cache) =>
-      _wetPaths(s, cache);
+  static List<Path> debugWetPaths(Stroke s, WetOutlineCache cache) {
+    cache.bake(s);
+    final settled = cache.settledPath;
+    final tail = _wetTail(s, cache);
+    return [if (settled != null) settled, if (tail != null) tail];
+  }
+
+  /// The cache that belongs to [s], made on first ask.
+  ///
+  /// Public because the settled layer in `page_canvas.dart` draws from the same
+  /// cache the painter bakes into, and there can only be one of them.
+  static WetOutlineCache cacheFor(Stroke s) =>
+      _wetOutlines[s] ??= WetOutlineCache();
 
   @override
   bool shouldRepaint(covariant InkPainter old) =>
@@ -261,7 +266,98 @@ class InkPainter extends CustomPainter {
 /// One per stroke under the pen, held by [InkPainter]'s expando and dropped
 /// with the stroke. `baked` is how many leading points [settled] covers.
 @visibleForTesting
-class WetOutlineCache {
-  final List<Path> settled = [];
+class WetOutlineCache extends ChangeNotifier {
+  /// **The settled ink, as one path.**
+  ///
+  /// One path rather than a list of pieces, because of what draws it: the
+  /// settled part gets its own repaint boundary in `page_canvas.dart`, so a
+  /// pen sample no longer re-rasterises the whole scribble - it only asks this
+  /// layer to composite, and the layer is only invalidated when a piece
+  /// actually bakes. A full-page dense stroke therefore costs the same per
+  /// sample as a short one.
+  ///
+  /// The pieces still overlap by two points where they are solved (see
+  /// [_wetTail]), and `addPath` keeps that overlap: the union is one shape.
+  Path? settledPath;
+
+  /// How many leading points [settledPath] covers.
   int baked = 0;
+
+  /// **Bake every piece that is now settled.**
+  ///
+  /// Called when a point arrives, never during paint: notifying listeners from
+  /// inside `paint` would ask for a repaint of a layer that is already being
+  /// painted. That is the one ordering rule this class has.
+  void bake(Stroke s) {
+    final n = s.x.length;
+    var changed = false;
+    if (baked > n) {
+      // The object was reused for a shorter stroke (an undo, a new line on the
+      // same buffer): nothing it holds can be trusted.
+      settledPath = null;
+      baked = 0;
+      changed = true;
+    }
+    if (InkPainter._chunkable(s)) {
+      final tailFrom = n - InkPainter._settleTail;
+      while (baked + InkPainter._chunk <= tailFrom) {
+        final piece = InkPainter._outlineRange(
+            s, baked < 2 ? 0 : baked - 2, baked + InkPainter._chunk);
+        if (piece != null) {
+          (settledPath ??= Path()).addPath(piece, Offset.zero);
+          changed = true;
+        }
+        baked += InkPainter._chunk;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+}
+
+/// **The settled part of the stroke under the pen, on its own layer.**
+///
+/// The wet layer used to draw the whole stroke on every sample: the pieces
+/// were solved once, which was the first fix, but they were still DRAWN once
+/// per sample - sixty filled antialiased paths on a page-long scribble, every
+/// hundredth of a second, each one re-rasterised. That is the lag a dense
+/// full-page stroke produces, and it is why the fix is a layer rather than a
+/// faster solve.
+///
+/// With the settled ink behind its own repaint boundary, Flutter composites it
+/// from cache until the next piece bakes, and the per-sample cost is the live
+/// end alone.
+class WetSettledPainter extends CustomPainter {
+  WetSettledPainter({
+    required this.stroke,
+    required this.cache,
+    required Color autoColor,
+    required List<Rect> documentRects,
+    required Color? overDocument,
+  })  : _ink = InkPainter(const <Stroke>[],
+            autoColor: autoColor,
+            documentRects: documentRects,
+            overDocument: overDocument),
+        super(repaint: cache);
+
+  /// The stroke being drawn, or null when nothing is under the pen.
+  final Stroke? stroke;
+
+  /// Its cache — the same object the wet layer bakes into.
+  final WetOutlineCache? cache;
+
+  /// Used only for the colour a stroke draws with, so this layer and the live
+  /// end cannot disagree about it.
+  final InkPainter _ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = stroke;
+    final path = cache?.settledPath;
+    if (s == null || path == null || s.x.isEmpty) return;
+    canvas.drawPath(path, _ink.paintForStroke(s));
+  }
+
+  @override
+  bool shouldRepaint(covariant WetSettledPainter old) =>
+      old.stroke != stroke || old.cache != cache;
 }

@@ -1055,6 +1055,10 @@ class _PageCanvasState extends State<PageCanvas> {
         ? (e.pressure / e.pressureMax).clamp(0.0, 1.0)
         : 0.5);
     w.t.add(nowMs() - w.strokeStart);
+    // **Bake here, not while painting.** The part of the stroke that has
+    // settled gets its own layer, and a layer cannot be told it is out of date
+    // from inside another layer's paint pass. See [WetOutlineCache.bake].
+    InkPainter.cacheFor(w).bake(w);
   }
 
   void _inkUp(PointerUpEvent e) {
@@ -2466,6 +2470,37 @@ class _PageCanvasState extends State<PageCanvas> {
                                     // underneath. See [InkPainter.overDocument].
                                     documentRects: app.documentRects,
                                     overDocument: OnoteColors.inkOnDocument),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // **What has settled, on a layer of its own.**
+                        //
+                        // The pieces of a long stroke were already solved once
+                        // and kept - but they were still DRAWN once per pen
+                        // sample: sixty filled antialiased paths on a
+                        // page-long scribble, every hundredth of a second.
+                        // That is the lag a dense full-page stroke produces.
+                        // Behind its own repaint boundary this layer is
+                        // composited from cache and only invalidated when
+                        // another piece bakes, so the per-sample cost is the
+                        // live end and nothing else. See [WetSettledPainter].
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size.zero,
+                                painter: WetSettledPainter(
+                                  stroke: _wet,
+                                  cache: _wet == null
+                                      ? null
+                                      : InkPainter.cacheFor(_wet!),
+                                  autoColor: context.surfaces.textStrong,
+                                  documentRects: app.documentRects,
+                                  overDocument: OnoteColors.inkOnDocument,
+                                ),
                               ),
                             ),
                           ),
