@@ -85,20 +85,20 @@ void main() {
       await app.selectPage(firstPage);
     });
 
-    // One stroke along y = 0, and the page left unsaved on purpose: this is a
+    // One stroke along y = 100, and the page left unsaved on purpose: this is a
     // fresh stroke in the inline form, which is what a save has to encode.
     final stroke = Stroke(
       tool: 'pen',
       colorHex: '#211F1B',
       size: 4,
       x: [for (var x = 0.0; x <= 200; x += 4) x],
-      y: List<double>.filled(51, 0),
+      y: List<double>.filled(51, 100),
       p: List<double>.filled(51, 0.5),
       t: [for (var i = 0; i < 51; i++) i * 8],
     );
     await t.runAsync(() async {
       app.addBlock(
-        Block(type: BlockType.ink, x: 0, y: 0, w: 200, h: 0, content: {
+        Block(type: BlockType.ink, x: 0, y: 100, w: 200, h: 0, content: {
           kStrokesKey: [stroke.toJson()],
         }),
         recordUndo: false,
@@ -127,11 +127,16 @@ void main() {
     final before = inkOnPage();
     expect(before, isNotEmpty, reason: 'the stroke is on the page to begin with');
 
-    final g = await t.startGesture(const Offset(10, 4),
+    // The stroke sits at page y = 100, so the rub happens well away from the
+    // top-left corner: the first version of this test dragged at screen (10, 4)
+    // and the canvas never saw the press at all — the page's own title band and
+    // the canvas's claiming listeners live up there, and a claimed pointer is
+    // deliberately dropped. At the fit scale this drag is on the stroke.
+    final g = await t.startGesture(const Offset(40, 73),
         kind: PointerDeviceKind.mouse);
     await t.pump();
-    for (var x = 20.0; x <= 60; x += 20) {
-      await g.moveTo(Offset(x, 4));
+    for (var x = 60.0; x <= 200; x += 20) {
+      await g.moveTo(Offset(x, 73));
       await t.pump();
     }
     await g.up();
