@@ -126,26 +126,38 @@ class EraserService {
       final p1Inside = isInside(Offset(p1.x, p1.y));
       final p2Inside = isInside(Offset(p2.x, p2.y));
 
-      if (p1Inside == p2Inside) {
-        if (p1Inside) continue; // both erased
-        run.add(p2);
+      if (!p1Inside && !p2Inside) {
+        // Both ends outside, but a long segment can still pass straight
+        // through: a stroke drawn quickly has points far apart, and that is
+        // exactly the stroke this eraser is for. Ask the midpoint.
+        final mid = _Pt(
+          (p1.x + p2.x) / 2,
+          (p1.y + p2.y) / 2,
+          (p1.p + p2.p) / 2,
+          p1.t == null || p2.t == null ? p1.t : ((p1.t! + p2.t!) / 2).round(),
+        );
+        if (!isInside(Offset(mid.x, mid.y))) {
+          run.add(p2);
+          continue;
+        }
+        // Through: entry on the first half, exit on the second.
+        run.add(_crossing(p1, mid, isInside, false));
+        if (run.length > 1) runs.add(run);
+        run = [_crossing(mid, p2, isInside, true), p2];
         continue;
       }
+      if (p1Inside && p2Inside) continue; // both erased
 
-      // The edge is crossed: bisect for it, so the ink stops at the capsule
-      // rather than at the nearest sample.
-      final edge = _crossing(p1, p2, isInside, p1Inside);
       if (p1Inside) {
-        // Leaving: the run ends at the edge.
-        run.add(edge);
+        // Leaving: the next run starts at the edge, and [p2] is its second
+        // point — the loop will not add it anywhere else.
+        run = [_crossing(p1, p2, isInside, true), p2];
+      } else {
+        // Entering: the surviving run ends at the edge, and the next one is
+        // empty until the eraser is left again.
+        run.add(_crossing(p1, p2, isInside, false));
         if (run.length > 1) runs.add(run);
         run = [];
-      } else {
-        // Entering: the surviving run ends here and the next one starts at the
-        // same edge, so nothing is lost between them.
-        run.add(edge);
-        if (run.length > 1) runs.add(run);
-        run = [edge];
       }
     }
 
