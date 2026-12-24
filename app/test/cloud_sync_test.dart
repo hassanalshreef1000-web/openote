@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:openote/ink/ink_storage.dart';
 import 'package:openote/model/models.dart';
 import 'package:openote/state/app_state.dart';
 import 'package:openote/store/repository.dart';
@@ -610,6 +611,80 @@ void _pullStaysInteractive(bool Function() haveSqlite) {
       await pull;
       await save;
       expect(app.hasUnsavedChanges, isFalse, reason: 'and then it happens');
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('AN ERASE MADE WHILE A FOLD RUNS IS STILL THERE AFTERWARDS', () async {
+      if (!haveSqlite()) return markTestSkipped('sqlite unavailable');
+      // The owner: *"sometimes when he erases strokes that are all together, a
+      // part he already erased earlier comes back on screen again."*
+      //
+      // A save and a page switch keep the cut (test/eraser_durable_test.dart),
+      // and a fold flushes before it rewrites pages, so an erase made BEFORE a
+      // fold is safe. What nothing covered is an erase made WHILE one runs: the
+      // fold yields between chunks, and its tail reloads the open page from the
+      // container without asking whether the person has unsaved work. That
+      // reload is the old copy, so the stroke comes back on screen, and the
+      // 700 ms debounce then saves the reverted page over the erase.
+      final nb = await repo.createNotebook('Interleave ink');
+      final app = AppState(repo)..notebookId = nb.id;
+      app.reloadNodes();
+      final section = app.nodes.firstWhere((n) => n.kind == NodeKind.section);
+      final ref = repo.notebooks.firstWhere((n) => n.id == nb.id);
+      seedForeign(ref.file, section.id, pages: 1);
+      await app.syncPull(nb.id); // warm, so the recorder's replay is paid for
+
+      seedForeign(ref.file, section.id,
+          pages: 400, firstSeq: 1000, idPrefix: 'q');
+
+      final pull = app.syncPull(nb.id);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      // Mid-fold, on a page the other device also touched, the person rubs ink
+      // out. The debounce is cancelled on purpose so this measures the reload
+      // rather than the timer: `_dirty` stays true, exactly as it is for those
+      // 700 ms in the app.
+      app.pageId = 'q3';
+      app.blocks = [
+        Block(
+            id: 'q3~0',
+            type: BlockType.ink,
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+            content: {
+              kStrokesKey: [
+                Stroke(
+                        tool: 'pen',
+                        colorHex: '#211F1B',
+                        size: 4,
+                        x: const <double>[0, 10, 20, 30],
+                        y: const <double>[0, 10, 20, 30],
+                        p: const <double>[0.5, 0.5, 0.5, 0.5],
+                        t: const [0, 8, 16, 24])
+                    .toJson()
+              ],
+            })
+      ];
+      app.markDirty();
+      app.cancelPendingSave();
+
+      await pull;
+
+      expect(app.blocks.where((b) => b.type == BlockType.ink), hasLength(1),
+          reason: 'the fold reloaded the open page from the container and put '
+              'back the ink the person had just rubbed out — this is the '
+              'erased stroke returning on screen');
+
+      await app.flushSave();
+      expect(
+          repo
+              .readPage(nb.id, 'q3')
+              .blocks
+              .where((b) => b.type == BlockType.ink),
+          hasLength(1),
+          reason: 'and the debounce then wrote the reverted page over the '
+              'erase, so it is gone from the notebook too');
+      app.cancelPendingSave();
     }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
