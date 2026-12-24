@@ -3289,8 +3289,24 @@ class AppState extends ChangeNotifier
         .forEach((dev, seq) => r.markForeignSeen(dev, seq, _repo.setSetting));
 
     // Re-read whatever the user is looking at.
+    //
+    // **Flush what the person has first.** The fold yields between chunks
+    // (`_inChunks`), so somebody can edit the open page while it runs — and
+    // their edit is only in memory for the 700 ms until the save debounce
+    // fires. Reading the page back before that save lands hands memory the
+    // container's copy from before the edit: a stroke they had just rubbed out
+    // is on screen again, and the debounce then writes that reverted page over
+    // the erase, so it is gone from the notebook too. Reported exactly that
+    // way — *"a part he already erased earlier comes back on screen again"* —
+    // and `test/cloud_sync_test.dart` ("an erase made while a fold runs is
+    // still there afterwards") fails without this line.
+    //
+    // And if the flush could not land (a disk error leaves `_dirty` true), the
+    // reload is skipped: the person keeps the work on screen, the status bar
+    // carries the save error, and nothing is silently reverted.
+    await flushSave();
     reloadNodes();
-    if (pageId != null && changed.pages.contains(pageId)) {
+    if (pageId != null && changed.pages.contains(pageId) && !_dirty) {
       final data = await engine.loadPage(nb, pageId!);
       blocks = data.blocks;
       pageProps = data.props;
