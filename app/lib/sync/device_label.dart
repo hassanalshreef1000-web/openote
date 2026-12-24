@@ -49,27 +49,31 @@ abstract final class DeviceLabels {
   /// Give this computer a name in this notebook, or clear it (empty string).
   ///
   /// Returns false when the manifest could not be written — a read-only
-  /// folder, a cloud client holding the file. A name that would not save is
-  /// worth reporting to the caller rather than pretending, but it is never
-  /// worth failing a save over: the notebook is unaffected either way.
+  /// folder, a cloud client holding the file, or a copy that changed underneath
+  /// while this was being written. A name that would not save is worth
+  /// reporting to the caller rather than pretending, but it is never worth
+  /// failing a save over: the notebook is unaffected either way.
   static bool set(OpLogStore store, String device, String label) {
-    final m = store.readManifest();
-    if (m.isEmpty) return false;
-    final devices = (m['devices'] as Map?)?.cast<String, dynamic>() ?? {};
-    final entry = (devices[device] as Map?)?.cast<String, dynamic>() ??
-        <String, dynamic>{'firstSeen': DateTime.now().millisecondsSinceEpoch};
     final trimmed = label.trim();
-    if (trimmed.isEmpty) {
-      entry.remove('label');
-    } else {
-      // Capped, because it is displayed in a list beside a date and a synced
-      // file should not carry a paragraph.
-      entry['label'] =
-          trimmed.length > 60 ? trimmed.substring(0, 60).trimRight() : trimmed;
-    }
-    devices[device] = entry;
-    m['devices'] = devices;
-    return _write(store, m);
+    // Capped, because it is displayed in a list beside a date and a synced
+    // file should not carry a paragraph.
+    final capped =
+        trimmed.length > 60 ? trimmed.substring(0, 60).trimRight() : trimmed;
+    // Through the store's guarded manifest writer, so a name set on this device
+    // does not put back a stale copy of the other device's entry.
+    return store.updateManifest((m) {
+      final devices = (m['devices'] as Map?)?.cast<String, dynamic>() ?? {};
+      final entry = (devices[device] as Map?)?.cast<String, dynamic>() ??
+          <String, dynamic>{'firstSeen': DateTime.now().millisecondsSinceEpoch};
+      if (capped.isEmpty) {
+        entry.remove('label');
+      } else {
+        entry['label'] = capped;
+      }
+      devices[device] = entry;
+      m['devices'] = devices;
+      return true;
+    });
   }
 
   /// Name this computer if it has no name yet, so attribution reads sensibly
@@ -97,8 +101,4 @@ abstract final class DeviceLabels {
     if (Platform.isIOS) return l.deviceApple;
     return l.deviceOther;
   }
-
-  /// Through the store's one manifest writer (atomic: temp, then rename).
-  static bool _write(OpLogStore store, Map<String, dynamic> m) =>
-      store.writeManifest(m);
 }

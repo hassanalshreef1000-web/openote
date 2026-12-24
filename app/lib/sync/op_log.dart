@@ -393,17 +393,75 @@ class OpLogStore {
     tmp.renameSync(manifestFile.path);
   }
 
+  /// The manifest's modification time and length together, as one comparable
+  /// value: what "changed underneath" means here. Null when there is no file.
+  ///
+  /// Both, because a small manifest copied in by a sync client can carry the
+  /// same modification time as the one it replaces — clock granularity — while
+  /// its length says plainly that it is a different file.
+  String? _manifestStamp() {
+    try {
+      if (!manifestFile.existsSync()) return null;
+      final st = manifestFile.statSync();
+      return '${st.modified.microsecondsSinceEpoch}:${st.size}';
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// **Change the manifest without clobbering a copy that changed underneath.**
+  ///
+  /// Every other file in a notebook is append-only or content-addressed, so no
+  /// two devices ever write one. `manifest.json` is the exception: it is
+  /// rewritten in place, and a folder a sync client replicates can deliver the
+  /// other device's copy between this device's read and its write. A blind
+  /// rewrite then puts the stale copy back, and the other side's change — its
+  /// device entry, its colour, its name — is gone with nothing to show it was
+  /// ever there. That is the one silent loss this layout can produce, and it
+  /// needs no conflict dialog to prevent: re-read, re-apply, write again.
+  ///
+  /// [edit] is applied to whatever is on disk at that moment and answers
+  /// whether it changed anything. If the file's stamp moved while [edit] ran,
+  /// the edit is applied again to the newer copy, up to [attempts] times. A
+  /// manifest that keeps moving is left alone and this answers false: the
+  /// caller reports it exactly as it reports a read-only folder, and nothing
+  /// on disk has been lost. The window is narrowed, not closed — locking a file
+  /// inside a folder Syncthing replicates would be a worse trade than the
+  /// occasional manifest edit that waits for the next save.
+  ///
+  /// A missing or torn manifest is never rewritten from `{}`: it carries the
+  /// notebook's id, and losing that is worse than losing the edit.
+  bool updateManifest(bool Function(Map<String, dynamic> m) edit,
+      {int attempts = 3}) {
+    for (var i = 0; i < attempts; i++) {
+      final before = _manifestStamp();
+      if (before == null) return false;
+      final m = readManifest();
+      if (m.isEmpty) return false;
+      if (!edit(m)) return true; // nothing to change
+      if (_manifestStamp() != before) continue; // changed underneath: redo
+      try {
+        _writeManifest(m);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    return false;
+  }
+
   /// Record that [device] has written to this notebook.
   void announceDevice(String device, {String? label}) {
-    final m = readManifest();
-    final devices = (m['devices'] as Map?)?.cast<String, dynamic>() ?? {};
-    if (devices.containsKey(device)) return;
-    devices[device] = {
-      'firstSeen': DateTime.now().millisecondsSinceEpoch,
-      if (label != null) 'label': label,
-    };
-    m['devices'] = devices;
-    _writeManifest(m);
+    updateManifest((m) {
+      final devices = (m['devices'] as Map?)?.cast<String, dynamic>() ?? {};
+      if (devices.containsKey(device)) return false;
+      devices[device] = {
+        'firstSeen': DateTime.now().millisecondsSinceEpoch,
+        if (label != null) 'label': label,
+      };
+      m['devices'] = devices;
+      return true;
+    });
   }
 
   /// Device ids that have a log in this notebook.

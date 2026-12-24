@@ -10593,10 +10593,15 @@ class AppState extends ChangeNotifier
     if (!_sectionColors.contains(token)) return;
     _repo.setSetting('$_nbColourKey$nb', token);
     final store = _bareLog(nb);
-    final m = store?.readManifest() ?? const <String, dynamic>{};
-    if (store != null && m.isNotEmpty) {
-      // A manifest that will not take it leaves the local colour standing.
-      store.writeManifest({...m, 'colour': token});
+    if (store != null) {
+      // A manifest that will not take it leaves the local colour standing. The
+      // colour goes through the guarded writer, so choosing one here does not
+      // put back a stale copy of the other device's device entry.
+      store.updateManifest((m) {
+        if (m['colour'] == token) return false;
+        m['colour'] = token;
+        return true;
+      });
     }
     notifyListeners();
   }
