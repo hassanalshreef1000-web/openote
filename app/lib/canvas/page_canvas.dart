@@ -1052,9 +1052,9 @@ class _PageCanvasState extends State<PageCanvas> {
 
   void _addPoint(PointerEvent e, Offset pagePt) {
     final w = _wet!;
-    // Diagnostic only: the engine's stamp, so the probe can say how long this
-    // point waited to be drawn. See [PerfProbe.sample].
-    PerfProbe.sample(e.timeStamp);
+    // Diagnostic only, on the probe's own clock: how long this point waited to
+    // be drawn. See [PerfProbe.sample].
+    PerfProbe.sample();
     w.x.add(pagePt.dx);
     w.y.add(pagePt.dy);
     w.p.add(e.pressure.isFinite && e.pressureMax > 0

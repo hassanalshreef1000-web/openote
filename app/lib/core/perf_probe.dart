@@ -127,34 +127,33 @@ abstract final class PerfProbe {
   static _Section _section(String name) =>
       _sections.putIfAbsent(name, () => _Section());
 
-  /// **The engine's arrival stamp of the newest pen sample not yet drawn.**
+  /// **The newest pen sample not yet drawn, on our own clock.**
   ///
-  /// `PointerEvent.timeStamp` is the engine's own stamp, in the same clock as
-  /// `SchedulerBinding.currentSystemFrameTimeStamp`, so the difference at paint
-  /// time is the latency the person actually feels: how long a point sat
-  /// waiting before it was drawn. Nothing else the probe records can show it —
-  /// a sample that arrives late produces no frame of its own, and a frame that
-  /// draws a stale sample is a perfectly fast frame.
-  static Duration? _newestSample;
+  /// Not `PointerEvent.timeStamp`: that is the engine's stamp, and on Windows
+  /// it does not share a clock with `SchedulerBinding.currentSystemFrameTimeStamp`,
+  /// so every difference came out negative and the guard below dropped it — the
+  /// `penLatency` line never appeared at all on the machine it was added for.
+  /// A `Stopwatch` we start ourselves has no clock base to disagree about.
+  static final Stopwatch _penClock = Stopwatch()..start();
+  static int? _newestSampleUs;
 
   /// A pen sample arrived. Counted, and remembered for [drewSample].
-  static void sample(Duration stamp) {
+  static void sample() {
     if (!enabled) return;
-    _newestSample = stamp;
+    _newestSampleUs = _penClock.elapsedMicroseconds;
     _section('penSamples').bump();
   }
 
   /// The wet stroke has just been painted: record how old its newest point is.
   ///
   /// Cleared on use, so one sample is charged to one frame. A value that is
-  /// negative or absurd is a clock base this platform does not share, and is
-  /// dropped rather than reported: a wrong number is worse than none.
+  /// negative or absurd is a clock that cannot be trusted, and is dropped
+  /// rather than reported: a wrong number is worse than none.
   static void drewSample() {
-    final s = _newestSample;
+    final s = _newestSampleUs;
     if (s == null) return;
-    _newestSample = null;
-    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
-    final ms = (now - s).inMicroseconds / 1000;
+    _newestSampleUs = null;
+    final ms = (_penClock.elapsedMicroseconds - s) / 1000.0;
     if (ms < 0 || ms > 5000) return;
     _section('penLatency').add(ms);
   }
