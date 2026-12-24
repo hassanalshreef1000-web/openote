@@ -1774,6 +1774,17 @@ extension _PhoneShell on _AppShellState {
                             : _canvasKeys(PageCanvas(
                                 key: ValueKey(app.pageId), state: app)),
                   ),
+                  // **His tools, down the left edge, every one of them on the
+                  // screen.** Over the page rather than beside it, because the
+                  // page is the thing being written on: the rail costs a
+                  // margin, a column would cost the writing. See
+                  // [PhoneToolRail].
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: PhoneToolRail(app: app),
+                  ),
                 ]),
               ),
               if (placed != null) placed.panel,

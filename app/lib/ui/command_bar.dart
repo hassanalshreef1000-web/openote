@@ -992,57 +992,17 @@ class _CommandBarState extends State<CommandBar>
     });
   }
 
-  /// What is wanted at a glance while typing, and nothing else: bold, italic,
-  /// underline, bullets, a checklist, a tag, and **Aa**, which opens everything
-  /// the desktop row has. The desktop row is about twenty-five controls wide;
-  /// on a phone that is a scroll to reach most of them.
+  /// What is left at the foot of the screen while writing: **Aa**, which opens
+  /// everything the desktop row has, and — while the keyboard is up — a way to
+  /// put it away.
+  ///
+  /// The tools themselves are not here any more. They are down the left edge,
+  /// in [PhoneToolRail]: a thumb reaches them without the row scrolling, and
+  /// every tool he has chosen is on the screen at once rather than off the far
+  /// end of a horizontal strip.
   Widget _phoneHomeRow(BuildContext context) {
     final l = L.of(context);
-    final canFormat = app.canFormatText;
-    final active = app.marksAtCaret();
-    Widget fmt(IconData icon, String tip, VoidCallback fn, [MdInline? mark]) =>
-        IconTap(
-          icon: icon,
-          label: tip,
-          size: 20,
-          width: 40,
-          height: 44,
-          selected: mark != null && active.contains(mark),
-          onPressed: canFormat ? fn : null,
-        );
-
-    /// One tool from the id he keeps in his list. The ids and their names live
-    /// in `phone_tools.dart`, so the sheet that chooses them and this row agree
-    /// about what exists without either holding a second copy.
-    Widget? tool(String id) => switch (id) {
-          'bold' => fmt(Icons.format_bold, l.barBold,
-              () => app.wrapSelection('**'), MdInline.bold),
-          'italic' => fmt(Icons.format_italic, l.barItalic,
-              () => app.wrapSelection('*'), MdInline.italic),
-          'underline' => fmt(Icons.format_underlined, l.barUnderline,
-              () => app.wrapSelection('++'), MdInline.underline),
-          'strikethrough' => fmt(Icons.strikethrough_s, l.barStrikethrough,
-              () => app.wrapSelection('~~'), MdInline.strike),
-          'bullet' => fmt(Icons.format_list_bulleted, l.barBulletList,
-              () => app.toggleList(ListKind.bullet)),
-          'numbered' => fmt(Icons.format_list_numbered, l.barNumberedList,
-              () => app.toggleList(ListKind.numbered)),
-          'checkbox' => fmt(Icons.check_box_outlined, l.barCheckbox,
-              () => app.toggleList(ListKind.checkbox)),
-          'tag' => _TagButton(app: app),
-          'clear' => fmt(Icons.cleaning_services_outlined,
-              l.barClearFormatting, app.clearFormatting),
-          _ => null,
-        };
-
-    // **His row, then the way to everything else.** The list is whatever he
-    // chose, in his order (Settings ▸ Appearance ▸ Toolbar buttons, or the
-    // Page sheet); "Aa" is not in it and cannot be, because it is the door to
-    // the controls that are not one tap wide.
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      for (final id in app.phoneTools)
-        if (tool(id) case final w?) w,
-      const _Div(),
       // Everything else: headings, the rest of the styles, lists, colours,
       // font and size.
       IconTap(
@@ -3134,6 +3094,147 @@ class _SheetTile extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// **The phone's tools, down the left edge where the thumb already is.**
+///
+/// The strip at the foot of the screen was a row, and a row is a promise the
+/// phone cannot keep: six tools fill it, a seventh sits off the end, and the
+/// only way to reach the rest is to drag the row sideways with the hand that is
+/// supposed to be writing. The owner's words, with a screenshot of a desktop
+/// rail beside them: *"I want it to be on the left side easy to reach by finger
+/// and all of them are showing up not that I have to drag them to see the other
+/// side of tool bar."*
+///
+/// So: a column at the left edge, every tool in [AppState.phoneTools] drawn at
+/// once, and nothing in it scrolls. How tall each button is comes from the
+/// height the rail has and the number of tools in it ([extentFor]) rather than
+/// being fixed, and that is what makes "all of them" true on a small phone as
+/// well as a large one: nine tools still fit, they are simply closer together.
+///
+/// It lies **on** the page rather than beside it. The page is the thing being
+/// written on and it keeps its full width; the rail is one finger wide, so what
+/// it costs is a margin. It is drawn over the ink, so it takes the taps that
+/// land on it and passes nothing through to the canvas underneath.
+class PhoneToolRail extends StatelessWidget {
+  const PhoneToolRail({super.key, required this.app});
+  final AppState app;
+
+  /// One finger wide. Narrower than the docked desktop bar (56) because that
+  /// one takes a column out of the window and this one only sits over the page.
+  static const double width = 52;
+
+  /// The tallest a tool may be, and the shortest before a button stops being
+  /// something a finger can hit.
+  static const double maxExtent = 46;
+  static const double minExtent = 24;
+
+  /// How tall one tool may be when [count] of them have to fit in [available].
+  ///
+  /// Clamped at both ends: above [maxExtent] the rail would spend the screen on
+  /// air, below [minExtent] a button is too small to aim at. In between the
+  /// answer is exactly "share the height", which is the whole of the promise
+  /// that nothing has to be scrolled to.
+  static double extentFor(double available, int count) {
+    if (count <= 0 || !available.isFinite) return maxExtent;
+    return (available / count).clamp(minExtent, maxExtent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    // The tools' own state (a mark at the caret, whether text is being edited)
+    // changes without the shell rebuilding, so the rail listens for itself.
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        final ids = app.phoneTools;
+        if (ids.isEmpty) return const SizedBox.shrink();
+        final canFormat = app.canFormatText;
+        final active = app.marksAtCaret();
+        return LayoutBuilder(builder: (context, cons) {
+          final extent = extentFor(cons.maxHeight, ids.length);
+          Widget fmt(IconData icon, String tip, VoidCallback fn,
+                  [MdInline? mark]) =>
+              IconTap(
+                icon: icon,
+                label: tip,
+                size: extent * 0.48,
+                width: width,
+                height: extent,
+                selected: mark != null && active.contains(mark),
+                onPressed: canFormat ? fn : null,
+              );
+
+          /// One tool from the id he keeps in his list. The ids and their names
+          /// live in `phone_tools.dart`, so the sheet that chooses them and the
+          /// rail agree about what exists without either holding a second copy.
+          Widget? tool(String id) => switch (id) {
+                'bold' => fmt(Icons.format_bold, l.barBold,
+                    () => app.wrapSelection('**'), MdInline.bold),
+                'italic' => fmt(Icons.format_italic, l.barItalic,
+                    () => app.wrapSelection('*'), MdInline.italic),
+                'underline' => fmt(Icons.format_underlined, l.barUnderline,
+                    () => app.wrapSelection('++'), MdInline.underline),
+                'strikethrough' => fmt(Icons.strikethrough_s,
+                    l.barStrikethrough, () => app.wrapSelection('~~'),
+                    MdInline.strike),
+                'bullet' => fmt(Icons.format_list_bulleted, l.barBulletList,
+                    () => app.toggleList(ListKind.bullet)),
+                'numbered' => fmt(Icons.format_list_numbered,
+                    l.barNumberedList, () => app.toggleList(ListKind.numbered)),
+                'checkbox' => fmt(Icons.check_box_outlined, l.barCheckbox,
+                    () => app.toggleList(ListKind.checkbox)),
+                'tag' => _TagButton(app: app),
+                'clear' => fmt(Icons.cleaning_services_outlined,
+                    l.barClearFormatting, app.clearFormatting),
+                _ => null,
+              };
+
+          // A `SingleChildScrollView` that cannot scroll is how the column
+          // refuses to overflow: in the one case where even [minExtent] does
+          // not fit (a very short rail and every tool chosen) the bottom of the
+          // rail is clipped instead of the page being covered in stripes. It is
+          // not a way to reach the tools — nothing here is ever scrolled by
+          // hand.
+          return ClipRect(
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Material(
+                color: scheme.surface.withValues(alpha: 0.94),
+                child: Container(
+                  width: width,
+                  decoration: BoxDecoration(
+                    border: Border(
+                        right: BorderSide(
+                            color: Theme.of(context).dividerColor)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final id in ids)
+                        if (tool(id) case final w?)
+                          SizedBox(
+                            width: width,
+                            height: extent,
+                            child: Center(
+                              child: w is _TagButton
+                                  ? FittedBox(
+                                      fit: BoxFit.scaleDown, child: w)
+                                  : w,
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        });
+      },
     );
   }
 }

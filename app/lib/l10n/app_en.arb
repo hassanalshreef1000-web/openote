@@ -8866,7 +8866,7 @@
   "@phoneToolbar": {
     "description": "The row of tools at the foot of the phone screen."
   },
-  "phoneToolbarHint": "Choose the tools in the phone bar, and their order.",
+  "phoneToolbarHint": "Choose the tools down the left edge, and their order.",
   "@phoneToolbarHint": {
     "description": "Settings, Appearance: what the toolbar-buttons screen is for."
   },
