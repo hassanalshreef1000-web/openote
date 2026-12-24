@@ -8849,5 +8849,37 @@
   "settingsPerfOverlayHint": "On-screen timings for a lag report. Off costs nothing.",
   "@settingsPerfOverlayHint": {
     "description": "Settings, Appearance: shows frame times on screen so a lag report can come with numbers."
+  },
+  "phoneFullScreen": "Full screen",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "The bars go away; the corner button brings them back.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Leave full screen",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Toolbar buttons",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Choose the tools in the phone bar, and their order.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Change",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Add a tool",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Remove",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
   }
 }

@@ -7345,6 +7345,54 @@ abstract class L {
   /// **'On-screen timings for a lag report. Off costs nothing.'**
   String get settingsPerfOverlayHint;
 
+  /// Phone: full screen, where the app bar and the system bars go away.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get phoneFullScreen;
+
+  /// Settings, Appearance: what phone full screen does and how to leave it.
+  ///
+  /// In en, this message translates to:
+  /// **'The bars go away; the corner button brings them back.'**
+  String get phoneFullScreenHint;
+
+  /// The button that leaves phone full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave full screen'**
+  String get phoneExitFullScreen;
+
+  /// The row of tools at the foot of the phone screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Toolbar buttons'**
+  String get phoneToolbar;
+
+  /// Settings, Appearance: what the toolbar-buttons screen is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the tools in the phone bar, and their order.'**
+  String get phoneToolbarHint;
+
+  /// Settings: the button that opens the toolbar-buttons screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get phoneToolbarEdit;
+
+  /// Toolbar buttons: the tools not in the row, offered to add.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a tool'**
+  String get phoneToolbarAdd;
+
+  /// Toolbar buttons: takes a tool out of the row.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get phoneToolbarRemove;
+
   /// Shortcut list: the chord that shows and hides the toolbar.
   ///
   /// In en, this message translates to:

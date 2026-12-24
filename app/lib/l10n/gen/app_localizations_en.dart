@@ -4675,6 +4675,30 @@ class LEn extends L {
   String get settingsPerfOverlayHint => 'On-screen timings for a lag report. Off costs nothing.';
 
   @override
+  String get phoneFullScreen => 'Full screen';
+
+  @override
+  String get phoneFullScreenHint => 'The bars go away; the corner button brings them back.';
+
+  @override
+  String get phoneExitFullScreen => 'Leave full screen';
+
+  @override
+  String get phoneToolbar => 'Toolbar buttons';
+
+  @override
+  String get phoneToolbarHint => 'Choose the tools in the phone bar, and their order.';
+
+  @override
+  String get phoneToolbarEdit => 'Change';
+
+  @override
+  String get phoneToolbarAdd => 'Add a tool';
+
+  @override
+  String get phoneToolbarRemove => 'Remove';
+
+  @override
   String get kmToolbar => 'Show or hide the toolbar';
 
   @override

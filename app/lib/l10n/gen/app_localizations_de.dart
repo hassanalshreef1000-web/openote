@@ -4726,6 +4726,30 @@ class LDe extends L {
   String get settingsPerfOverlayHint => 'Bildzeiten auf dem Schirm, für einen Bericht.';
 
   @override
+  String get phoneFullScreen => 'Vollbild';
+
+  @override
+  String get phoneFullScreenHint => 'Die Leisten verschwinden; die Ecke holt sie zurück.';
+
+  @override
+  String get phoneExitFullScreen => 'Vollbild beenden';
+
+  @override
+  String get phoneToolbar => 'Leistenschaltflächen';
+
+  @override
+  String get phoneToolbarHint => 'Wähle die Werkzeuge der Leiste und ihre Reihenfolge.';
+
+  @override
+  String get phoneToolbarEdit => 'Ändern';
+
+  @override
+  String get phoneToolbarAdd => 'Werkzeug hinzufügen';
+
+  @override
+  String get phoneToolbarRemove => 'Entfernen';
+
+  @override
   String get kmToolbar => 'Werkzeugleiste ein- oder ausblenden';
 
   @override

@@ -4724,6 +4724,30 @@ class LFr extends L {
   String get settingsPerfOverlayHint => 'Durées à l’écran, pour un rapport.';
 
   @override
+  String get phoneFullScreen => 'Plein écran';
+
+  @override
+  String get phoneFullScreenHint => 'Les barres s’effacent ; le bouton du coin les ramène.';
+
+  @override
+  String get phoneExitFullScreen => 'Quitter le plein écran';
+
+  @override
+  String get phoneToolbar => 'Boutons de la barre';
+
+  @override
+  String get phoneToolbarHint => 'Choisissez les outils de la barre et leur ordre.';
+
+  @override
+  String get phoneToolbarEdit => 'Modifier';
+
+  @override
+  String get phoneToolbarAdd => 'Ajouter un outil';
+
+  @override
+  String get phoneToolbarRemove => 'Retirer';
+
+  @override
   String get kmToolbar => 'Afficher ou masquer la barre d’outils';
 
   @override

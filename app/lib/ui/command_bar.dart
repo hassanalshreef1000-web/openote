@@ -31,6 +31,7 @@ import 'font_picker.dart';
 import 'icon_tap.dart';
 import '../model/models.dart' show PaperSize;
 import 'phone_shell.dart' show isPhoneWidth;
+import 'phone_toolbar_sheet.dart';
 import 'insert_catalog.dart';
 import 'object_face.dart';
 import 'settings_dialog.dart';
@@ -1009,19 +1010,38 @@ class _CommandBarState extends State<CommandBar>
           selected: mark != null && active.contains(mark),
           onPressed: canFormat ? fn : null,
         );
-    return Row(children: [
-      fmt(Icons.format_bold, l.barBold, () => app.wrapSelection('**'),
-          MdInline.bold),
-      fmt(Icons.format_italic, l.barItalic, () => app.wrapSelection('*'),
-          MdInline.italic),
-      fmt(Icons.format_underlined, l.barUnderline,
-          () => app.wrapSelection('++'), MdInline.underline),
-      const _Div(),
-      fmt(Icons.format_list_bulleted, l.barBulletList,
-          () => app.toggleList(ListKind.bullet)),
-      fmt(Icons.check_box_outlined, l.barCheckbox,
-          () => app.toggleList(ListKind.checkbox)),
-      _TagButton(app: app),
+
+    /// One tool from the id he keeps in his list. The ids and their names live
+    /// in `phone_tools.dart`, so the sheet that chooses them and this row agree
+    /// about what exists without either holding a second copy.
+    Widget? tool(String id) => switch (id) {
+          'bold' => fmt(Icons.format_bold, l.barBold,
+              () => app.wrapSelection('**'), MdInline.bold),
+          'italic' => fmt(Icons.format_italic, l.barItalic,
+              () => app.wrapSelection('*'), MdInline.italic),
+          'underline' => fmt(Icons.format_underlined, l.barUnderline,
+              () => app.wrapSelection('++'), MdInline.underline),
+          'strikethrough' => fmt(Icons.strikethrough_s, l.barStrikethrough,
+              () => app.wrapSelection('~~'), MdInline.strike),
+          'bullet' => fmt(Icons.format_list_bulleted, l.barBulletList,
+              () => app.toggleList(ListKind.bullet)),
+          'numbered' => fmt(Icons.format_list_numbered, l.barNumberedList,
+              () => app.toggleList(ListKind.numbered)),
+          'checkbox' => fmt(Icons.check_box_outlined, l.barCheckbox,
+              () => app.toggleList(ListKind.checkbox)),
+          'tag' => _TagButton(app: app),
+          'clear' => fmt(Icons.cleaning_services_outlined,
+              l.barClearFormatting, app.clearFormatting),
+          _ => null,
+        };
+
+    // **His row, then the way to everything else.** The list is whatever he
+    // chose, in his order (Settings ▸ Appearance ▸ Toolbar buttons, or the
+    // Page sheet); "Aa" is not in it and cannot be, because it is the door to
+    // the controls that are not one tap wide.
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      for (final id in app.phoneTools)
+        if (tool(id) case final w?) w,
       const _Div(),
       // Everything else: headings, the rest of the styles, lists, colours,
       // font and size.
@@ -1160,6 +1180,19 @@ class _CommandBarState extends State<CommandBar>
                     onTap: () {
                       Navigator.of(sheet).pop();
                       app.togglePageOverview();
+                    },
+                  ),
+                  // **His tool row, from the sheet he is looking at.** The
+                  // Page sheet is where the page's own settings live on a
+                  // phone, and the row is the page's furniture; Settings has
+                  // the same entry, because that is where people look first.
+                  _SheetTile(
+                    width: null,
+                    icon: Icons.build_outlined,
+                    label: l.phoneToolbar,
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      showPhoneToolbarSheet(context, app);
                     },
                   ),
                 ]),

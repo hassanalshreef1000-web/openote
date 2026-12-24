@@ -1730,5 +1730,37 @@
   "settingsPerfOverlayHint": "Durées à l’écran, pour un rapport.",
   "@settingsPerfOverlayHint": {
     "description": "Réglages, Apparence : affiche les durées d’image pour qu’un signalement de lenteur arrive avec des chiffres."
+  },
+  "phoneFullScreen": "Plein écran",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "Les barres s’effacent ; le bouton du coin les ramène.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Quitter le plein écran",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Boutons de la barre",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Choisissez les outils de la barre et leur ordre.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Modifier",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Ajouter un outil",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Retirer",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
   }
 }

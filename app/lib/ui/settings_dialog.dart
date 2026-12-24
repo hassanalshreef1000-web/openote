@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'phone_toolbar_sheet.dart';
 
 import 'package:flutter/material.dart';
 
@@ -437,6 +438,26 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 onChanged: app.setPerfOverlay,
               ),
               hint: l.settingsPerfOverlayHint,
+            ),
+            // **The phone's two answers.** Full screen is the phone's version
+            // of the desktop's F11: the app's top bar and the system bars go,
+            // and a round button in the corner brings them back. The tool row
+            // is his to choose, in his order.
+            _row(
+              l.phoneFullScreen,
+              Switch(
+                value: app.phoneFullScreen,
+                onChanged: app.setPhoneFullScreen,
+              ),
+              hint: l.phoneFullScreenHint,
+            ),
+            _row(
+              l.phoneToolbar,
+              TextButton(
+                onPressed: () => showPhoneToolbarSheet(context, app),
+                child: Text(l.phoneToolbarEdit),
+              ),
+              hint: l.phoneToolbarHint,
             ),
           ],
         _Group.writing => [

@@ -4475,6 +4475,30 @@ class LZh extends L {
   String get settingsPerfOverlayHint => '在屏幕上显示耗时，便于反馈卡顿。';
 
   @override
+  String get phoneFullScreen => '全屏';
+
+  @override
+  String get phoneFullScreenHint => '隐藏系统栏；角上的按钮可恢复。';
+
+  @override
+  String get phoneExitFullScreen => '退出全屏';
+
+  @override
+  String get phoneToolbar => '工具栏按钮';
+
+  @override
+  String get phoneToolbarHint => '选择工具栏中的工具及其顺序。';
+
+  @override
+  String get phoneToolbarEdit => '更改';
+
+  @override
+  String get phoneToolbarAdd => '添加工具';
+
+  @override
+  String get phoneToolbarRemove => '移除';
+
+  @override
   String get kmToolbar => '显示或隐藏工具栏';
 
   @override

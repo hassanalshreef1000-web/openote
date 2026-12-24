@@ -1746,13 +1746,20 @@ extension _PhoneShell on _AppShellState {
             app: app, onPicked: () => _scaffoldKey.currentState?.closeDrawer()),
       ),
       body: SafeArea(
+        // **Full screen means the whole screen.** The system bars are gone
+        // (`core/phone_chrome.dart`), so the insets they were making room for
+        // are gone with them; leaving the padding would be a band of nothing
+        // down both edges.
+        top: !app.phoneFullScreen,
+        bottom: !app.phoneFullScreen,
         child: Listener(
           onPointerDown: (_) => _ring.value = null,
           child: Stack(children: [
             Column(children: [
-              PhoneTopBar(
-                  app: app,
-                  onMenu: () => _scaffoldKey.currentState?.openDrawer()),
+              if (!app.phoneFullScreen)
+                PhoneTopBar(
+                    app: app,
+                    onMenu: () => _scaffoldKey.currentState?.openDrawer()),
               if (app.findOpen) _FindBar(app: app),
               UnfinishedImportBar(app: app),
               Expanded(
@@ -1772,9 +1779,46 @@ extension _PhoneShell on _AppShellState {
               if (placed != null) placed.panel,
               _regionWrap(_Region.toolbar, CommandBar(app: app)),
             ]),
+            // **The way out, always on the screen.** Full screen takes the top
+            // bar away, so leaving it cannot be something you have to find: one
+            // round button, in the corner every phone puts "get out of this" in,
+            // above the page and above everything else in the stack.
+            if (app.phoneFullScreen)
+              Positioned(top: 8, right: 8, child: _FullScreenExit(app: app)),
             AlertPopup(app: app, regionFocus: _alertRegion),
             ImportProgressCard(app: app),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one control that stays on screen in full screen: leave it.
+class _FullScreenExit extends StatelessWidget {
+  const _FullScreenExit({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: l.phoneExitFullScreen,
+      child: Material(
+        // The theme's inverse pair, which is readable over a white page, a dark
+        // one and a photograph alike. Half transparent so it does not sit on
+        // the writing like a lid.
+        color: scheme.inverseSurface.withValues(alpha: 0.72),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => app.setPhoneFullScreen(false),
+          child: Padding(
+            padding: const EdgeInsets.all(9),
+            child: Icon(Icons.fullscreen_exit,
+                size: 22, color: scheme.onInverseSurface),
+          ),
         ),
       ),
     );

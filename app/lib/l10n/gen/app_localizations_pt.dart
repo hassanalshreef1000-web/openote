@@ -4706,6 +4706,30 @@ class LPt extends L {
   String get settingsPerfOverlayHint => 'Tempos no ecrã, para um relatório.';
 
   @override
+  String get phoneFullScreen => 'Ecrã inteiro';
+
+  @override
+  String get phoneFullScreenHint => 'As barras desaparecem; o botão do canto repõe-nas.';
+
+  @override
+  String get phoneExitFullScreen => 'Sair do ecrã inteiro';
+
+  @override
+  String get phoneToolbar => 'Botões da barra';
+
+  @override
+  String get phoneToolbarHint => 'Escolha as ferramentas da barra e a ordem.';
+
+  @override
+  String get phoneToolbarEdit => 'Alterar';
+
+  @override
+  String get phoneToolbarAdd => 'Adicionar ferramenta';
+
+  @override
+  String get phoneToolbarRemove => 'Remover';
+
+  @override
   String get kmToolbar => 'Mostrar ou ocultar a barra';
 
   @override

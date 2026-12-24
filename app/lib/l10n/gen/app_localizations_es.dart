@@ -4710,6 +4710,30 @@ class LEs extends L {
   String get settingsPerfOverlayHint => 'Tiempos en pantalla para un informe.';
 
   @override
+  String get phoneFullScreen => 'Pantalla completa';
+
+  @override
+  String get phoneFullScreenHint => 'Las barras se ocultan; la esquina las devuelve.';
+
+  @override
+  String get phoneExitFullScreen => 'Salir de pantalla completa';
+
+  @override
+  String get phoneToolbar => 'Botones de la barra';
+
+  @override
+  String get phoneToolbarHint => 'Elige las herramientas de la barra y su orden.';
+
+  @override
+  String get phoneToolbarEdit => 'Cambiar';
+
+  @override
+  String get phoneToolbarAdd => 'Añadir herramienta';
+
+  @override
+  String get phoneToolbarRemove => 'Quitar';
+
+  @override
   String get kmToolbar => 'Mostrar u ocultar la barra';
 
   @override

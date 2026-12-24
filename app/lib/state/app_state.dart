@@ -8,7 +8,8 @@ import '../store/fs.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, listEquals;
 import 'package:flutter/material.dart'; // ThemeMode + widgets
 import 'package:path/path.dart' as p;
 import 'package:super_clipboard/super_clipboard.dart'
@@ -21,6 +22,8 @@ import '../core/engine.dart';
 import '../core/ids.dart';
 import '../core/onote_ffi.dart';
 import '../core/perf_probe.dart';
+import '../core/phone_chrome.dart';
+import '../ui/phone_tools.dart';
 import '../core/secret_store.dart';
 import '../core/open_target.dart'
     show isOpenoteWorkingCopy, notebookFolderNamedBy;
@@ -6892,6 +6895,33 @@ class AppState extends ChangeNotifier
 
   void toggleFullScreen() => unawaited(setFullScreen(!fullScreen));
 
+  /// **Full screen on a phone**: the app's own top bar and the system bars go
+  /// away, so writing gets the whole screen. The desktop's answer is a window
+  /// style (F11, `window_mode`); this is the phone's equivalent, and the way
+  /// out is a control that stays on the screen (see the phone shell), because
+  /// a mode you cannot leave without knowing a gesture is a trap.
+  bool phoneFullScreen = false;
+  void setPhoneFullScreen(bool v) {
+    if (v == phoneFullScreen) return;
+    phoneFullScreen = v;
+    _repo.setSetting('phoneFullScreen', v);
+    unawaited(applyPhoneSystemUi(v));
+    notifyListeners();
+  }
+
+  /// **The phone's tool row, in his order.** Ids from `kPhoneToolIds`; the
+  /// default is the row the phone shipped with. Sanitised on the way in and on
+  /// the way out of storage, so an unknown id or a duplicate can never leave
+  /// the bar with a hole in it or a tool twice.
+  List<String> phoneTools = List<String>.of(kPhoneToolsDefault);
+  void setPhoneTools(List<String> ids) {
+    final clean = sanitizePhoneTools(ids);
+    if (listEquals(clean, phoneTools)) return;
+    phoneTools = clean;
+    _repo.setSetting('phoneTools', jsonEncode(clean));
+    notifyListeners();
+  }
+
   /// **Frame times, on screen, when somebody asks for them.**
   ///
   /// Off by default and free when off: `core/perf_probe.dart` checks one bool
@@ -9627,6 +9657,17 @@ class AppState extends ChangeNotifier
     }
     barHidden = _repo.getSetting('barHidden') == true;
     perfOverlay = _repo.getSetting('perfOverlay') == true;
+    phoneFullScreen = _repo.getSetting('phoneFullScreen') == true;
+    if (phoneFullScreen) unawaited(applyPhoneSystemUi(true));
+    final pt = _repo.getSetting('phoneTools');
+    if (pt is String && pt.isNotEmpty) {
+      try {
+        phoneTools = sanitizePhoneTools(
+            (jsonDecode(pt) as List).map((e) => e.toString()));
+      } catch (_) {
+        phoneTools = List<String>.of(kPhoneToolsDefault);
+      }
+    }
     if (perfOverlay) PerfProbe.setRuntime(true);
     final hte = _repo.getSetting('holdToErase');
     if (hte is bool) holdToErase = hte;

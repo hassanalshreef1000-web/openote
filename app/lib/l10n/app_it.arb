@@ -1730,5 +1730,37 @@
   "settingsPerfOverlayHint": "Tempi sullo schermo, per una segnalazione.",
   "@settingsPerfOverlayHint": {
     "description": "Impostazioni, Aspetto: mostra i tempi dei fotogrammi, così una segnalazione di lentezza porta dei numeri."
+  },
+  "phoneFullScreen": "Schermo intero",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "Le barre spariscono; il pulsante d'angolo le riporta.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Esci da schermo intero",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Pulsanti della barra",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Scegli gli strumenti della barra e il loro ordine.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Cambia",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Aggiungi strumento",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Rimuovi",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
   }
 }

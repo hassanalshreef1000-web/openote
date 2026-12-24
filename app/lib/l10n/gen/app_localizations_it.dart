@@ -4719,6 +4719,30 @@ class LIt extends L {
   String get settingsPerfOverlayHint => 'Tempi sullo schermo, per una segnalazione.';
 
   @override
+  String get phoneFullScreen => 'Schermo intero';
+
+  @override
+  String get phoneFullScreenHint => 'Le barre spariscono; il pulsante d\'angolo le riporta.';
+
+  @override
+  String get phoneExitFullScreen => 'Esci da schermo intero';
+
+  @override
+  String get phoneToolbar => 'Pulsanti della barra';
+
+  @override
+  String get phoneToolbarHint => 'Scegli gli strumenti della barra e il loro ordine.';
+
+  @override
+  String get phoneToolbarEdit => 'Cambia';
+
+  @override
+  String get phoneToolbarAdd => 'Aggiungi strumento';
+
+  @override
+  String get phoneToolbarRemove => 'Rimuovi';
+
+  @override
   String get kmToolbar => 'Mostra o nascondi la barra';
 
   @override
