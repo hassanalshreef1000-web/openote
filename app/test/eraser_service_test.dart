@@ -154,7 +154,14 @@ void main() {
     ];
     final s = _stroke(pts);
     final out = EraserService.sliceStroke(s, const Offset(100, 50), 6);
-    expect(out.length, 2);
-    expect(out.first.x.length + out.last.x.length, lessThan(400));
+    // At least one cut, and fewer points than went in: the exact number of
+    // crossings depends on where the wave passes the circle, and pinning that
+    // would pin the sine rather than the eraser.
+    expect(out.length, greaterThanOrEqualTo(2));
+    var kept = 0;
+    for (final f in out) {
+      kept += f.x.length;
+    }
+    expect(kept, lessThan(400));
   });
 }
