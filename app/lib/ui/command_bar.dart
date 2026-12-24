@@ -297,6 +297,9 @@ class _CommandBarState extends State<CommandBar>
         app.penSize,
         app.touchDrawing,
         app.eraserMode,
+        // The eraser's own page-unit size: the Draw tab's size control shows
+        // whichever tool is in hand, so this reaches the screen.
+        app.eraserSize,
         app.hasInkSelection,
         app.findOpen,
         app.showStudyPanel,

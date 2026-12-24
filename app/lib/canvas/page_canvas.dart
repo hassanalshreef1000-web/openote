@@ -2507,6 +2507,22 @@ class _PageCanvasState extends State<PageCanvas> {
                         lasso: _lasso == null ? null : List.of(_lasso!),
                         eraserAt: _eraserAt,
                         eraserRadiusPage: app.eraserSize,
+                        color: Theme.of(context).colorScheme.primary,
+                        halo: context.surfaces.canvas,
+                      ),
+                    ),
+                  ),
+                ),
+                // **Our own pointer, on its own layer.** A phone or tablet
+                // that hides the system cursor for an external pen tablet has
+                // nothing else saying where the nib will land (Samsung does
+                // exactly that). Separate from the overlay above on purpose:
+                // it moves once per pen sample, and nothing else on the page
+                // has any reason to repaint when it does.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: HoverPointerPainter(
                         hoverAt: _hoverAt,
                         color: Theme.of(context).colorScheme.primary,
                         halo: context.surfaces.canvas,
@@ -3069,6 +3085,58 @@ class _DragGridPainter extends CustomPainter {
 /// Public only so a test can read [debugPaints]: whether the loop somebody is
 /// drawing appears under their pointer is not a thing a widget test can see,
 /// and counting repaints is.
+/// **Where a hovering pen will land, when the system will not say.**
+///
+/// Samsung draws no system cursor for an external pen tablet over OTG, so the
+/// tablet works, the pressure arrives when the nib touches - and until it does
+/// there is nothing on the screen saying where the stroke will start. This is
+/// the pointer: a small hollow ring with a contrasting halo under it, so it
+/// reads over a white page, a photograph and a dark page alike.
+///
+/// On its own layer, repainted from its own notifier, because it moves once per
+/// pen sample and nothing else on the page changes when it does. Deliberately
+/// small and hollow: the person is about to write at its centre, and a disc
+/// would hide the ink that lands there.
+class HoverPointerPainter extends CustomPainter {
+  HoverPointerPainter({
+    required this.hoverAt,
+    required this.color,
+    required this.halo,
+  }) : super(repaint: hoverAt);
+
+  final ValueNotifier<Offset?> hoverAt;
+  final Color color;
+
+  /// Drawn under the ring so it reads on any background. The page's own
+  /// colour, so it is white on a light page and near-black on a dark one.
+  final Color halo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final at = hoverAt.value;
+    if (at == null) return;
+    canvas.drawCircle(
+        at,
+        kHoverRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..color = halo.withValues(alpha: .85));
+    canvas.drawCircle(
+        at,
+        kHoverRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = color.withValues(alpha: .9));
+    canvas.drawCircle(at, 1.3, Paint()..color = color.withValues(alpha: .9));
+  }
+
+  @override
+  bool shouldRepaint(covariant HoverPointerPainter old) =>
+      old.hoverAt != hoverAt || old.color != color || old.halo != halo;
+}
+
 class OverlayPainter extends CustomPainter {
   OverlayPainter({
     required this.controller,
@@ -3079,9 +3147,8 @@ class OverlayPainter extends CustomPainter {
     required this.halo,
     required this.eraserAt,
     required this.eraserRadiusPage,
-    required this.hoverAt,
     this.inkShift,
-  }) : super(repaint: Listenable.merge([eraserAt, hoverAt, inkShift]));
+  }) : super(repaint: Listenable.merge([eraserAt, inkShift]));
 
   /// How many times an overlay has painted, for the test that proves the lasso
   /// is drawn as it is drawn rather than at the end. See CONTRIBUTING: count
@@ -3110,13 +3177,6 @@ class OverlayPainter extends CustomPainter {
   /// zoom, so it grows with the page it is erasing. One number shared with
   /// `_eraseAt`, so what is drawn and what is rubbed can never disagree.
   final double eraserRadiusPage;
-
-  /// **Where the hovering pen is, in screen space.** A phone or tablet that
-  /// hides the system cursor for an external pen tablet has nothing else on
-  /// the screen saying where the nib will land. Same notifier discipline as
-  /// [eraserAt]: it moves once per sample, so a `setState` would rebuild the
-  /// canvas at pen rate to move a ring.
-  final ValueNotifier<Offset?> hoverAt;
 
   /// How far a drag has carried the selection so far (page space). The dashed
   /// box follows it at paint time, as the ink inside it does.
@@ -3156,30 +3216,6 @@ class OverlayPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1
             ..color = color.withValues(alpha: .75));
-    }
-    // **Our own pointer.** A ring with a contrasting halo under it, so it
-    // reads over a white page, a photograph and a dark page alike — the same
-    // two-stroke trick the lasso uses, for the same reason. It is deliberately
-    // small and hollow: the person is about to write at its centre, and a disc
-    // would hide the ink that lands there.
-    final hover = hoverAt.value;
-    if (hover != null && hover != rub) {
-      canvas.drawCircle(
-          hover,
-          kHoverRadius,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 3.2
-            ..color = halo.withValues(alpha: .85));
-      canvas.drawCircle(
-          hover,
-          kHoverRadius,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = color.withValues(alpha: .9));
-      canvas.drawCircle(
-          hover, 1.3, Paint()..color = color.withValues(alpha: .9));
     }
     final lassoPts = lasso;
     if (lassoPts != null && lassoPts.length > 1) {
@@ -3265,7 +3301,6 @@ class OverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant OverlayPainter old) =>
       old.eraserAt != eraserAt ||
       old.eraserRadiusPage != eraserRadiusPage ||
-      old.hoverAt != hoverAt ||
       old.marquee != marquee ||
       old.inkSelections.length != inkSelections.length ||
       old.lasso != lasso ||

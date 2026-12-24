@@ -1837,6 +1837,7 @@ class _FullScreenExit extends StatelessWidget {
         color: scheme.inverseSurface.withValues(alpha: 0.72),
         shape: const CircleBorder(),
         child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
           customBorder: const CircleBorder(),
           onTap: () => app.setPhoneFullScreen(false),
           child: Padding(
