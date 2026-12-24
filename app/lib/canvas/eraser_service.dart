@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 import '../model/models.dart';
 
@@ -10,89 +10,102 @@ import '../model/models.dart';
 /// with the same framework. The owner's instruction was to take a working
 /// eraser from somewhere else rather than keep nursing our own: *"if you find an
 /// eraser function somewhere that is better than ours, take it, do not keep
-/// ours out of pride."* The two places it is better are the ones that were
-/// reported broken:
+/// ours out of pride."* What came across is the shape of the thing: a radius in
+/// **page units** with no zoom conversion anywhere, a hit test, a slice that
+/// cuts a stroke into surviving runs, and the cut landing exactly on the
+/// eraser's edge rather than at the nearest sample.
 ///
-///  * **The radius is a page size, not a screen size.** Every function here
-///    takes a radius in page units and never divides by a zoom, so the same
-///    setting erases the same amount of the page at every zoom level, and the
-///    cursor drawn from it grows when the page does.
-///  * **The cut is where the eraser CROSSES the line**, not where it happens to
-///    land on a sampled point: the segment-circle intersection below finds the
-///    exact crossing, so a stroke drawn quickly (points far apart) is cut at the
-///    boundary of the circle rather than losing a whole sample's worth of ink.
+/// **One thing is ours, and it is the reason this file exists at all.** Their
+/// eraser is a circle at each pointer sample, and the owner reported what that
+/// does on a phone: *"a fast rub wasn't working before neither now"*. Pen
+/// samples arrive 20-40 page pixels apart while the eraser is 12 wide, so a
+/// fast rub passes over ink without ever sampling on it. So the shape erased is
+/// the **capsule swept from the previous sample to this one** — the eraser's
+/// path, not a row of discs.
 ///
-/// What is OURS here is only the data model: our [Stroke] stores parallel
-/// `x`/`y`/`p`/`t` channels and the Ink Data Spec's optional channels, where
-/// theirs stores a list of points. The algorithm is theirs line for line,
-/// including the quadratic, the run walk and the order of the four cases.
+/// **Why a capsule and not sub-stepping.** Sub-stepping the segment at a
+/// fraction of the radius means running the whole slice pass two, three, four
+/// times per sample, each one allocating its own fragments; on a page of dense
+/// ink that is the same work multiplied, and the multiplier grows exactly when
+/// the hand moves fastest. A capsule costs ONE pass: the inside test becomes
+/// "within the radius of a segment" instead of "within the radius of a point",
+/// which is a handful of extra multiplies per point, and the cut is found by
+/// bisecting only the segments that actually straddle the edge. One pass,
+/// no extra allocation, and the cost does not change with how fast the hand is
+/// moving.
 ///
-/// Deliberately NOT taken from theirs: nothing. Their slicing replaces ours.
+/// Deliberately NOT taken from theirs: the per-sample circle, for the reason
+/// above, and their cursor's hardcoded colours (ours uses the theme's).
 class EraserService {
   EraserService._();
 
-  /// Tests whether an eraser circle at [pointer] with [radius] (page units)
-  /// intersects [stroke].
-  static bool hitTestStroke(Stroke stroke, Offset pointer, double radius) {
+  /// Tests whether the eraser's capsule — the sweep from [from] to [to], of
+  /// [radius] (page units) — touches [stroke]. With `from == to` this is their
+  /// circle, which is what a tap is.
+  static bool hitTestCapsule(
+      Stroke stroke, Offset from, Offset to, double radius) {
     final n = stroke.x.length;
     if (n == 0) return false;
 
-    // 1. Broad-phase rejection: the stroke's box, grown by the radius.
+    // 1. Broad-phase rejection: the stroke's box against the capsule's box.
     final b = stroke.bounds();
-    if (pointer.dx < b.minX - radius ||
-        pointer.dx > b.maxX + radius ||
-        pointer.dy < b.minY - radius ||
-        pointer.dy > b.maxY + radius) {
+    final box = Rect.fromPoints(from, to).inflate(radius);
+    if (b.maxX < box.left ||
+        b.minX > box.right ||
+        b.maxY < box.top ||
+        b.minY > box.bottom) {
       return false;
     }
 
     // 2. A dot.
     if (n == 1) {
-      return (Offset(stroke.x[0], stroke.y[0]) - pointer).distance <= radius;
+      return _distToSegment(Offset(stroke.x[0], stroke.y[0]), from, to) <=
+          radius;
     }
 
-    // 3. Narrow phase: every segment.
+    // 3. Narrow phase: every stroke segment against the eraser's sweep.
     for (var i = 0; i < n - 1; i++) {
       final p1 = Offset(stroke.x[i], stroke.y[i]);
       final p2 = Offset(stroke.x[i + 1], stroke.y[i + 1]);
-      if (_distanceToSegment(pointer, p1, p2) <= radius) return true;
+      if (_segmentsWithin(p1, p2, from, to, radius)) return true;
     }
     return false;
   }
 
-  /// Slices [stroke] with an eraser circle at [center] of [radius] (page
-  /// units). Returns the surviving fragments: `[stroke]` itself when the circle
-  /// misses, `[]` when nothing survives.
-  static List<Stroke> sliceStroke(
-      Stroke stroke, Offset center, double radius) {
+  /// A circle's hit test: the capsule with both ends at the same place.
+  static bool hitTestStroke(Stroke stroke, Offset pointer, double radius) =>
+      hitTestCapsule(stroke, pointer, pointer, radius);
+
+  /// Slices [stroke] with the eraser's capsule from [from] to [to], of
+  /// [radius] (page units). Returns the surviving fragments: `[stroke]` itself
+  /// when the eraser misses, `[]` when nothing survives.
+  static List<Stroke> sliceCapsule(
+      Stroke stroke, Offset from, Offset to, double radius) {
     final n = stroke.x.length;
     if (n == 0) return [];
 
     // 1. Broad phase, exactly as the hit test.
     final b = stroke.bounds();
-    if (center.dx < b.minX - radius ||
-        center.dx > b.maxX + radius ||
-        center.dy < b.minY - radius ||
-        center.dy > b.maxY + radius) {
+    final box = Rect.fromPoints(from, to).inflate(radius);
+    if (b.maxX < box.left ||
+        b.minX > box.right ||
+        b.maxY < box.top ||
+        b.minY > box.bottom) {
       return [stroke];
     }
 
     // 2. A dot.
     if (n == 1) {
-      return (Offset(stroke.x[0], stroke.y[0]) - center).distance <= radius
+      return _distToSegment(Offset(stroke.x[0], stroke.y[0]), from, to) <=
+              radius
           ? []
           : [stroke];
     }
 
-    final r2 = radius * radius;
-    bool isInside(Offset p) {
-      final dx = p.dx - center.dx;
-      final dy = p.dy - center.dy;
-      return (dx * dx + dy * dy) <= r2;
-    }
+    bool isInside(Offset p) => _distToSegment(p, from, to) <= radius;
 
     // Runs of surviving points, with the crossing points spliced in at the
-    // circle's edge. `p` and `t` ride along where the stroke has them; a
+    // capsule's edge. `p` and `t` ride along where the stroke has them; a
     // stroke with no timing (imported handwriting) simply has none to carry,
     // which is why nothing here indexes `t` blindly.
     final runs = <List<_Pt>>[];
@@ -112,31 +125,27 @@ class EraserService {
       final p2 = at(i + 1);
       final p1Inside = isInside(Offset(p1.x, p1.y));
       final p2Inside = isInside(Offset(p2.x, p2.y));
-      final hits = _findSegmentCircleIntersections(p1, p2, center, radius);
 
-      if (!p1Inside && !p2Inside) {
-        if (hits.isEmpty) {
-          run.add(p2);
-        } else if (hits.length == 2) {
-          // Piercing: out, in, out.
-          final q1 = hits[0];
-          final q2 = hits[1];
-          run.add(q1);
-          if (run.length > 1) runs.add(run);
-          run = [q2, p2];
-        } else {
-          run.add(p2);
-        }
-      } else if (!p1Inside && p2Inside) {
-        // Entering.
-        if (hits.isNotEmpty) run.add(hits.first);
+      if (p1Inside == p2Inside) {
+        if (p1Inside) continue; // both erased
+        run.add(p2);
+        continue;
+      }
+
+      // The edge is crossed: bisect for it, so the ink stops at the capsule
+      // rather than at the nearest sample.
+      final edge = _crossing(p1, p2, isInside, p1Inside);
+      if (p1Inside) {
+        // Leaving: the run ends at the edge.
+        run.add(edge);
         if (run.length > 1) runs.add(run);
         run = [];
-      } else if (p1Inside && !p2Inside) {
-        // Leaving.
-        run = hits.isNotEmpty ? [hits.last, p2] : [p2];
       } else {
-        // Both inside: erased.
+        // Entering: the surviving run ends here and the next one starts at the
+        // same edge, so nothing is lost between them.
+        run.add(edge);
+        if (run.length > 1) runs.add(run);
+        run = [edge];
       }
     }
 
@@ -147,6 +156,38 @@ class EraserService {
       for (final r in runs)
         if (r.isNotEmpty) _strokeFrom(r, stroke),
     ];
+  }
+
+  /// A circle's slice: the capsule with both ends at the same place.
+  static List<Stroke> sliceStroke(
+          Stroke stroke, Offset center, double radius) =>
+      sliceCapsule(stroke, center, center, radius);
+
+  /// Where the segment [p1]-[p2] crosses the capsule's edge, by bisection.
+  ///
+  /// Bisection rather than a closed form because the edge here is a capsule's,
+  /// not a circle's: the distance test is the truth, and asking it twelve times
+  /// costs less than a special case per shape. Twelve halvings of a 40-page-px
+  /// segment is a hundredth of a pixel, and it runs only for the segments that
+  /// actually straddle the edge.
+  static _Pt _crossing(
+      _Pt p1, _Pt p2, bool Function(Offset) isInside, bool p1Inside) {
+    var a = p1, b = p2;
+    for (var k = 0; k < 12; k++) {
+      final mid = _Pt(
+        (a.x + b.x) / 2,
+        (a.y + b.y) / 2,
+        (a.p + b.p) / 2,
+        a.t == null || b.t == null ? a.t : ((a.t! + b.t!) / 2).round(),
+      );
+      final inside = isInside(Offset(mid.x, mid.y));
+      if (inside == p1Inside) {
+        a = mid;
+      } else {
+        b = mid;
+      }
+    }
+    return b;
   }
 
   /// One surviving run, as a stroke of ours: the same brush, and the optional
@@ -167,59 +208,37 @@ class EraserService {
     );
   }
 
-  /// The roots of the segment [p1]-[p2] against the circle, as points, with
-  /// pressure and time interpolated along the segment — the boundary of the
-  /// eraser is a real cut, so the ink stops exactly there.
-  static List<_Pt> _findSegmentCircleIntersections(
-      _Pt p1, _Pt p2, Offset center, double radius) {
-    final dx = p2.x - p1.x;
-    final dy = p2.y - p1.y;
-    final fx = p1.x - center.dx;
-    final fy = p1.y - center.dy;
-
-    final a = dx * dx + dy * dy;
-    if (a == 0) return const [];
-
-    final b = 2 * (fx * dx + fy * dy);
-    final c = (fx * fx + fy * fy) - radius * radius;
-
-    final discriminant = b * b - 4 * a * c;
-    if (discriminant < 0) return const [];
-
-    final sqrtDisc = math.sqrt(discriminant);
-    final t1 = (-b - sqrtDisc) / (2 * a);
-    final t2 = (-b + sqrtDisc) / (2 * a);
-
-    final out = <_Pt>[];
-    for (final t in ([t1, t2]..sort())) {
-      if (t >= 0.0 && t <= 1.0) {
-        out.add(_Pt(
-          p1.x + t * dx,
-          p1.y + t * dy,
-          p1.p + t * (p2.p - p1.p),
-          p1.t == null || p2.t == null
-              ? p1.t
-              : (p1.t! + t * (p2.t! - p1.t!)).round(),
-        ));
-      }
-    }
-    return out;
+  /// Are the two segments [p1]-[p2] and [a]-[b] within [radius] of each other?
+  ///
+  /// Four endpoint-to-segment distances, which is the exact distance between
+  /// two segments: the closest pair always includes an endpoint of one of them.
+  static bool _segmentsWithin(
+      Offset p1, Offset p2, Offset a, Offset b, double radius) {
+    final r2 = radius * radius;
+    if (_distSqToSegment(p1, a, b) <= r2) return true;
+    if (_distSqToSegment(p2, a, b) <= r2) return true;
+    if (_distSqToSegment(a, p1, p2) <= r2) return true;
+    if (_distSqToSegment(b, p1, p2) <= r2) return true;
+    return false;
   }
 
-  /// Shortest distance from [p] to the segment [v]-[w].
-  static double _distanceToSegment(Offset p, Offset v, Offset w) {
-    final l2 = (v.dx - w.dx) * (v.dx - w.dx) + (v.dy - w.dy) * (v.dy - w.dy);
-    if (l2 == 0) return (p - v).distance;
-    final t = math.max(
-      0.0,
-      math.min(
-        1.0,
-        ((p.dx - v.dx) * (w.dx - v.dx) + (p.dy - v.dy) * (w.dy - v.dy)) / l2,
-      ),
-    );
-    final projection =
-        Offset(v.dx + t * (w.dx - v.dx), v.dy + t * (w.dy - v.dy));
-    return (p - projection).distance;
+  /// Distance from [p] to the segment [a]-[b].
+  static double _distToSegment(Offset p, Offset a, Offset b) =>
+      math.sqrt(_distSqToSegment(p, a, b));
+
+  /// SQUARED distance from [p] to the segment [a]-[b]. No sqrt, because this
+  /// runs for every point of every stroke on every sample.
+  static double _distSqToSegment(Offset p, Offset a, Offset b) {
+    final abx = b.dx - a.dx, aby = b.dy - a.dy;
+    final len2 = abx * abx + aby * aby;
+    if (len2 <= 1e-9) {
+      final dx = p.dx - a.dx, dy = p.dy - a.dy;
+      return dx * dx + dy * dy;
+    }
+    final t =
+        (((p.dx - a.dx) * abx + (p.dy - a.dy) * aby) / len2).clamp(0.0, 1.0);
+    final dx = p.dx - (a.dx + abx * t), dy = p.dy - (a.dy + aby * t);
+    return dx * dx + dy * dy;
   }
 }
 

@@ -210,6 +210,10 @@ class _PageCanvasState extends State<PageCanvas> {
   /// visible block at stylus rate — the "inking feels sluggish" report.
   final ValueNotifier<int> _wetTick = ValueNotifier(0);
   bool _eraseUndoPushed = false;
+
+  /// Where the eraser last sampled, in page space: the start of the segment the
+  /// next sample sweeps. Cleared at the start of every gesture.
+  Offset? _eraseFrom;
   bool _moveUndoPushed = false;
 
   _DragMode _mode = _DragMode.none;
@@ -852,6 +856,8 @@ class _PageCanvasState extends State<PageCanvas> {
   void _inkDown(PointerDownEvent e) {
     app.claimedPointers.remove(e.pointer); // keep the claim set tidy
     _endHoldToErase();
+    // A new gesture starts its own sweep; see _eraseAt.
+    _eraseFrom = null;
     // The pen's own erase signals, per gesture: the tail end, or the barrel
     // button held at contact. (kPrimaryStylusButton shares its bit with
     // kSecondaryButton, which is exactly how Windows reports a barrel press —
@@ -1061,6 +1067,7 @@ class _PageCanvasState extends State<PageCanvas> {
   void _inkUp(PointerUpEvent e) {
     _endHoldToErase();
     _eraseUndoPushed = false;
+    _eraseFrom = null;
     _gesturePan = false;
     _panFrom = null;
     _gestureErase = false;
@@ -1149,7 +1156,20 @@ class _PageCanvasState extends State<PageCanvas> {
   /// with the page, which is what was reported missing.
   void _eraseAt(Offset pt) {
     final radius = app.eraserSize;
-    final circle = Rect.fromCircle(center: pt, radius: radius);
+    // **A swipe is a line, not a row of discs.** Pen samples arrive 20-40 page
+    // pixels apart while the eraser is 12 wide, so testing only the sampled
+    // points leaves the ink between two samples untouched and a fast rub takes
+    // nothing - reported as *"a fast rub wasn't working before neither now"*.
+    // The eraser therefore sweeps the segment from the previous sample to this
+    // one, and erases everything within the radius of that segment.
+    final from = _eraseFrom ?? pt;
+    _eraseFrom = pt;
+    // A jump is not a sweep: a pen that leaves the digitiser and comes back
+    // hundreds of pixels away would otherwise rub a line across the page that
+    // nobody drew. Anything longer than a few radii is a fresh contact.
+    final jumped = (from - pt).distance > radius * 6;
+    final a = jumped ? pt : from;
+    final circle = Rect.fromPoints(a, pt).inflate(radius);
     // INK-6: 'area' rubs ink out mid-stroke (splitting survivors); 'stroke'
     // removes any stroke the eraser touches whole, the mode that makes
     // cleaning up a scratched-out word one swipe instead of twenty.
@@ -1186,7 +1206,7 @@ class _PageCanvasState extends State<PageCanvas> {
             ? decoded[si]
             : Stroke.fromJson(sj.cast<String, dynamic>());
         if (wholeStroke) {
-          if (EraserService.hitTestStroke(s, pt, radius)) {
+          if (EraserService.hitTestCapsule(s, a, pt, radius)) {
             blockChanged = true;
             continue;
           }
@@ -1195,7 +1215,7 @@ class _PageCanvasState extends State<PageCanvas> {
           continue;
         }
         // The area eraser: exact slices, in page units.
-        final fragments = EraserService.sliceStroke(s, pt, radius);
+        final fragments = EraserService.sliceCapsule(s, a, pt, radius);
         if (fragments.length == 1 && identical(fragments.first, s)) {
           // Untouched. The very map and the very Stroke object are kept, so
           // the painter's outline cache still holds for it.

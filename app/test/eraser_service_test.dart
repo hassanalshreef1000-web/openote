@@ -145,6 +145,53 @@ void main() {
     });
   });
 
+  group('a fast rub is a swipe, not a row of discs', () {
+    // The reported defect, in his words: *"a fast rub wasn't working before
+    // neither now"*. Pen samples arrive 20-40 page px apart; the eraser is 12
+    // wide. Testing only the sampled points leaves the ink between them, and a
+    // fast rub is mostly gap.
+    test('the band between two far-apart samples goes too', () {
+      // A horizontal line at y=100, and a vertical fast rub across it: the
+      // samples are at x=50 and x=150, so neither sample touches the line's
+      // x=100 crossing at all.
+      final line = _stroke([for (var i = 0; i < 60; i++) Offset(i * 2.0, 100)]);
+      final from = const Offset(100, 40);
+      final to = const Offset(100, 160);
+
+      // Neither end alone reaches the ink.
+      expect(EraserService.hitTestStroke(line, from, 12), isFalse);
+      expect(EraserService.hitTestStroke(line, to, 12), isFalse);
+
+      // The sweep does, and it leaves two fragments: the ink either side.
+      expect(EraserService.hitTestCapsule(line, from, to, 12), isTrue);
+      final out = EraserService.sliceCapsule(line, from, to, 12);
+      expect(out.length, 2, reason: 'the swipe should cut the line in two');
+      expect(out.first.bounds().maxY, lessThanOrEqualTo(100.0));
+    });
+
+    test('a sweep that misses still returns the same stroke', () {
+      final line = _stroke([for (var i = 0; i < 30; i++) Offset(i * 2.0, 100)]);
+      final out = EraserService.sliceCapsule(
+          line, const Offset(0, 300), const Offset(200, 300), 12);
+      expect(out.length, 1);
+      expect(identical(out.first, line), isTrue);
+    });
+
+    test('a capsule erases a band, and the band is as wide as the radius', () {
+      // Two parallel lines, one just inside the swipe's reach and one just
+      // outside it.
+      final near = _stroke([for (var i = 0; i < 40; i++) Offset(i * 2.0, 109)]);
+      final far = _stroke([for (var i = 0; i < 40; i++) Offset(i * 2.0, 118)]);
+      final from = const Offset(40, 100);
+      final to = const Offset(40, 140);
+
+      expect(EraserService.sliceCapsule(near, from, to, 12), isEmpty,
+          reason: 'a line 9px from the swipe is inside a 12px eraser');
+      expect(EraserService.sliceCapsule(far, from, to, 12).length, 1,
+          reason: 'a line 18px away is outside it');
+    });
+  });
+
   test('a zig-zag is cut once per crossing, not once per point', () {
     // A dense scribble: 400 points within 200px, the shape a full-page
     // scribble makes. One small circle in the middle must cut it in two.
