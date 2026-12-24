@@ -56,6 +56,9 @@ const _actionsOnly = {
   'setActiveBlockFont',
   'setActiveBlockFontSize', 'setAngleMode', 'setBackground', 'setEraserMode',
   'setInkColor', 'setPageLayout', 'setPickingInkColor', 'setTagDue', 'setTool',
+  // Called from the size control's picker; what it SETS is `eraserSize`, which
+  // is in memoInputs.
+  'setEraserSize',
   'togglePageOverview', 'toggleReview',
   'setTouchDrawing', 'toggleFind', 'toggleLinePrefix',
   'toggleList', 'togglePlannerPanel', 'toggleSnap', 'toggleStudyPanel',
