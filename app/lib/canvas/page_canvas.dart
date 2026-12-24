@@ -7,7 +7,8 @@ import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -108,6 +109,15 @@ enum _DragMode { none, pending, marquee, moveSelection, pan }
 /// *"id like to have a faint outline of the eraser when its being used so
 /// that people can see the AoE"*. A ring that lied would be worse than none.
 const double kEraserRadius = 12.0;
+
+/// How big the hovering pen's ring is, in screen pixels.
+///
+/// Screen pixels rather than page units, and not scaled by zoom, for the same
+/// reason the eraser's radius is not: this is a statement about where the HARD
+/// pen is, and that does not change when the page is zoomed. Big enough to
+/// find with the eye on a busy page, small enough that the nib is the middle
+/// of it rather than the edge.
+const double kHoverRadius = 9.0;
 
 bool marqueeCatches(Rect marquee, Rect block) {
   final area = block.width * block.height;
@@ -222,6 +232,23 @@ class _PageCanvasState extends State<PageCanvas> {
   /// [OverlayPainter], which repaints on it without rebuilding the canvas.
   final ValueNotifier<Offset?> _eraserAt = ValueNotifier(null);
 
+  /// **Where the pen is while it hovers, in screen space — our own pointer.**
+  ///
+  /// Samsung does not draw a system cursor for an external pen tablet over
+  /// OTG, so the pen works and the pressure arrives while the nib is down, and
+  /// until it touches there is nothing on the screen to say where it will
+  /// land. The owner's ask, by way of ibisPaint: draw the pointer ourselves.
+  ///
+  /// Only on a phone or tablet: a desktop already draws a cursor for the mouse
+  /// and for the pen, and a second ring would be two pointers.
+  final ValueNotifier<Offset?> _hoverAt = ValueNotifier(null);
+
+  /// When the last hover arrived, for [_hoverSweep]. A pen carried out of range
+  /// sends no event to say so — the same gap that used to leave the barrel
+  /// button stuck — so the ring is retired by silence rather than by an exit.
+  int _hoverSeenAt = 0;
+  Timer? _hoverSweep;
+
   /// True when a press right now would rub something out: the eraser tool, or
   /// a pen signal saying so.
   /// `app.penErasing` rather than the private flag beside it: that is the one
@@ -245,6 +272,60 @@ class _PageCanvasState extends State<PageCanvas> {
             _clampToPagePoint(controller.screenToPage(atLocal)))
         : null;
     if (_eraserAt.value != next) _eraserAt.value = next;
+  }
+
+  /// **Whether this build has to draw its own pointer.**
+  ///
+  /// Touch platforms only, and never the web build: everywhere else the system
+  /// already draws one.
+  bool get _ownPointer =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Follow the pen while it hovers, and never draw a stroke.
+  ///
+  /// The kinds that count: `stylus` and `invertedStylus` where the driver
+  /// reports the pen as a pen, and `mouse` because a pen tablet over OTG
+  /// usually identifies as one — that is the very case this exists for. A
+  /// finger sends no hover at all on Android, and is excluded anyway, so the
+  /// ring can never be mistaken for touch input.
+  void _noteHover(PointerHoverEvent e) {
+    if (!_ownPointer) {
+      if (_hoverAt.value != null) _hoverAt.value = null;
+      return;
+    }
+    final fromPointer = e.kind == PointerDeviceKind.stylus ||
+        e.kind == PointerDeviceKind.invertedStylus ||
+        e.kind == PointerDeviceKind.mouse;
+    if (!fromPointer) {
+      if (_hoverAt.value != null) _hoverAt.value = null;
+      return;
+    }
+    final next =
+        controller.pageToScreen(controller.screenToPage(e.localPosition));
+    if (_hoverAt.value != next) _hoverAt.value = next;
+    _hoverSeenAt = nowMs();
+    // One timer for the whole session, not one per sample: a hover arrives at
+    // pen rate and allocating a timer per sample would be its own cost.
+    _hoverSweep ??= Timer.periodic(
+        const Duration(milliseconds: 400), _hoverTick);
+  }
+
+  /// Retire the ring after [_hoverSilence] of no hover.
+  static const int _hoverSilence = 700;
+
+  void _hoverTick(Timer t) {
+    if (nowMs() - _hoverSeenAt <= _hoverSilence) return;
+    if (_hoverAt.value != null) _hoverAt.value = null;
+    t.cancel();
+    _hoverSweep = null;
+  }
+
+  /// The nib is on the page, so the ring has done its job: it comes back with
+  /// the next hover.
+  void _hoverDown() {
+    if (_hoverAt.value != null) _hoverAt.value = null;
   }
 
   /// Whether this gesture began over a background layer the canvas took the
@@ -516,6 +597,8 @@ class _PageCanvasState extends State<PageCanvas> {
     HardwareKeyboard.instance.removeHandler(_noteSpace);
     PenButtons.bits.removeListener(_penBitsChanged);
     _eraserAt.dispose();
+    _hoverAt.dispose();
+    _hoverSweep?.cancel();
     _wetTick.dispose();
     super.dispose();
   }
@@ -2488,6 +2571,7 @@ class _PageCanvasState extends State<PageCanvas> {
                         // however doesnt show the outline as it gets drawn."*
                         lasso: _lasso == null ? null : List.of(_lasso!),
                         eraserAt: _eraserAt,
+                        hoverAt: _hoverAt,
                         color: Theme.of(context).colorScheme.primary,
                         halo: context.surfaces.canvas,
                       ),
@@ -2798,7 +2882,12 @@ class _PageCanvasState extends State<PageCanvas> {
       onPointerHover: (e) {
         _stylusProximity(e);
         _noteEraser(e.localPosition);
+        _noteHover(e);
       },
+      // A nib on the page is not hovering: the ring goes the moment the stroke
+      // starts, and comes back on the next hover after the lift.
+      onPointerDown: (_) => _hoverDown(),
+      onPointerCancel: (_) => _hoverDown(),
       // **Trackpad pan/pinch, claim-checked exactly like a mouse drag.**
       //
       // Reported: scrolling and zooming inside a graph moved the PAGE
@@ -3054,8 +3143,9 @@ class OverlayPainter extends CustomPainter {
     required this.color,
     required this.halo,
     required this.eraserAt,
+    required this.hoverAt,
     this.inkShift,
-  }) : super(repaint: Listenable.merge([eraserAt, inkShift]));
+  }) : super(repaint: Listenable.merge([eraserAt, hoverAt, inkShift]));
 
   /// How many times an overlay has painted, for the test that proves the lasso
   /// is drawn as it is drawn rather than at the end. See CONTRIBUTING: count
@@ -3079,6 +3169,13 @@ class OverlayPainter extends CustomPainter {
   /// the canvas a hundred times a second to move a circle. Same trick the wet
   /// stroke uses.
   final ValueNotifier<Offset?> eraserAt;
+
+  /// **Where the hovering pen is, in screen space.** A phone or tablet that
+  /// hides the system cursor for an external pen tablet has nothing else on
+  /// the screen saying where the nib will land. Same notifier discipline as
+  /// [eraserAt]: it moves once per sample, so a `setState` would rebuild the
+  /// canvas at pen rate to move a ring.
+  final ValueNotifier<Offset?> hoverAt;
 
   /// How far a drag has carried the selection so far (page space). The dashed
   /// box follows it at paint time, as the ink inside it does.
@@ -3113,6 +3210,30 @@ class OverlayPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1
             ..color = color.withValues(alpha: .75));
+    }
+    // **Our own pointer.** A ring with a contrasting halo under it, so it
+    // reads over a white page, a photograph and a dark page alike — the same
+    // two-stroke trick the lasso uses, for the same reason. It is deliberately
+    // small and hollow: the person is about to write at its centre, and a disc
+    // would hide the ink that lands there.
+    final hover = hoverAt.value;
+    if (hover != null && hover != rub) {
+      canvas.drawCircle(
+          hover,
+          kHoverRadius,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.2
+            ..color = halo.withValues(alpha: .85));
+      canvas.drawCircle(
+          hover,
+          kHoverRadius,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = color.withValues(alpha: .9));
+      canvas.drawCircle(
+          hover, 1.3, Paint()..color = color.withValues(alpha: .9));
     }
     final lassoPts = lasso;
     if (lassoPts != null && lassoPts.length > 1) {
@@ -3197,6 +3318,7 @@ class OverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant OverlayPainter old) =>
       old.eraserAt != eraserAt ||
+      old.hoverAt != hoverAt ||
       old.marquee != marquee ||
       old.inkSelections.length != inkSelections.length ||
       old.lasso != lasso ||
