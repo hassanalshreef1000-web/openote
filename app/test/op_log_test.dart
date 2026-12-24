@@ -396,6 +396,94 @@ void main() {
       expect(s.readBlob(h), bytes,
           reason: 'and once the lock lifts it reads normally again');
     });
+
+    // ── A manifest another device changed while we were writing it ────────
+    //
+    // The manifest is the only file in a notebook rewritten in place, so it is
+    // the only one two devices can write at once. A folder Syncthing
+    // replicates delivers the other device's copy whenever it likes; a blind
+    // rewrite puts the stale copy back and the other side's change is gone
+    // silently. These pin that the newer copy wins and the edit is re-applied.
+
+    test('an edit is applied to the copy that landed underneath it', () {
+      final s = store()..ensureInitialised(notebookId: 'nb1', title: 'Book');
+      var first = true;
+      final ok = s.updateManifest((m) {
+        if (first) {
+          first = false;
+          // The other device's Syncthing copy arrives between our read and our
+          // write, carrying a device this one has never heard of.
+          s.writeManifest({
+            ...s.readManifest(),
+            'devices': {
+              'devB': {'firstSeen': 2}
+            },
+          });
+        }
+        final devices = (m['devices'] as Map?)?.cast<String, dynamic>() ?? {};
+        devices['devA'] = {'firstSeen': 1};
+        m['devices'] = devices;
+        return true;
+      });
+      expect(ok, isTrue);
+      final m = s.readManifest();
+      expect((m['devices'] as Map).keys.toSet(), {'devA', 'devB'},
+          reason: 'both devices are in the file: the edit went onto the newer '
+              'copy instead of putting the old one back');
+      expect(m['notebookId'], 'nb1', reason: 'nothing else was lost either');
+    });
+
+    test('a manifest that keeps moving is left alone, not overwritten', () {
+      final s = store()..ensureInitialised(notebookId: 'nb1', title: 'Book');
+      var writes = 0;
+      final ok = s.updateManifest((m) {
+        // Somebody else writes it on every attempt.
+        s.writeManifest({
+          ...s.readManifest(),
+          'devices': {
+            // Longer on every attempt, so "changed underneath" is visible
+            // whatever the filesystem's clock granularity is.
+            'devB': {'firstSeen': ++writes, 'note': 'n' * writes}
+          },
+        });
+        m['colour'] = 'blue';
+        return true;
+      });
+      expect(ok, isFalse);
+      final m = s.readManifest();
+      expect(m.containsKey('colour'), isFalse,
+          reason: 'a colour is not worth putting a live copy back');
+      expect((m['devices'] as Map).keys, contains('devB'),
+          reason: 'the other device\'s file is still there, untouched');
+    });
+
+    test('nothing is invented for a notebook with no manifest', () {
+      final s = store();
+      var asked = false;
+      expect(
+          s.updateManifest((m) {
+            asked = true;
+            m['colour'] = 'blue';
+            return true;
+          }),
+          isFalse);
+      expect(asked, isFalse, reason: 'there was nothing to edit');
+      expect(s.manifestFile.existsSync(), isFalse,
+          reason: 'a manifest made up from {} would carry no notebook id');
+    });
+
+    test('announcing a device keeps the ones already named', () {
+      final s = store()..ensureInitialised(notebookId: 'nb1', title: 'Book');
+      s.writeManifest({
+        ...s.readManifest(),
+        'devices': {
+          'devB': {'firstSeen': 5, 'label': 'Mac'}
+        },
+      });
+      s.announceDevice('devA');
+      final devices = (s.readManifest()['devices'] as Map).keys.toSet();
+      expect(devices, {'devA', 'devB'});
+    });
   });
 
   // What "N devices" means, and why it stopped being a file count.
@@ -785,94 +873,6 @@ void main() {
           reason: 'the record that lost its newline was never damaged, only '
               'unterminated — gluing the terminator back on recovers it, and '
               'the record after it was never in danger');
-    });
-
-    // ── A manifest another device changed while we were writing it ────────
-    //
-    // The manifest is the only file in a notebook rewritten in place, so it is
-    // the only one two devices can write at once. A folder Syncthing
-    // replicates delivers the other device's copy whenever it likes; a blind
-    // rewrite puts the stale copy back and the other side's change is gone
-    // silently. These pin that the newer copy wins and the edit is re-applied.
-
-    test('an edit is applied to the copy that landed underneath it', () {
-      final s = store()..ensureInitialised(notebookId: 'nb1', title: 'Book');
-      var first = true;
-      final ok = s.updateManifest((m) {
-        if (first) {
-          first = false;
-          // The other device's Syncthing copy arrives between our read and our
-          // write, carrying a device this one has never heard of.
-          s.writeManifest({
-            ...s.readManifest(),
-            'devices': {
-              'devB': {'firstSeen': 2}
-            },
-          });
-        }
-        final devices = (m['devices'] as Map?)?.cast<String, dynamic>() ?? {};
-        devices['devA'] = {'firstSeen': 1};
-        m['devices'] = devices;
-        return true;
-      });
-      expect(ok, isTrue);
-      final m = s.readManifest();
-      expect((m['devices'] as Map).keys.toSet(), {'devA', 'devB'},
-          reason: 'both devices are in the file: the edit went onto the newer '
-              'copy instead of putting the old one back');
-      expect(m['notebookId'], 'nb1', reason: 'nothing else was lost either');
-    });
-
-    test('a manifest that keeps moving is left alone, not overwritten', () {
-      final s = store()..ensureInitialised(notebookId: 'nb1', title: 'Book');
-      var writes = 0;
-      final ok = s.updateManifest((m) {
-        // Somebody else writes it on every attempt.
-        s.writeManifest({
-          ...s.readManifest(),
-          'devices': {
-            // Longer on every attempt, so "changed underneath" is visible
-            // whatever the filesystem's clock granularity is.
-            'devB': {'firstSeen': ++writes, 'note': 'n' * writes}
-          },
-        });
-        m['colour'] = 'blue';
-        return true;
-      });
-      expect(ok, isFalse);
-      final m = s.readManifest();
-      expect(m.containsKey('colour'), isFalse,
-          reason: 'a colour is not worth putting a live copy back');
-      expect((m['devices'] as Map).keys, contains('devB'),
-          reason: 'the other device\'s file is still there, untouched');
-    });
-
-    test('nothing is invented for a notebook with no manifest', () {
-      final s = store();
-      var asked = false;
-      expect(
-          s.updateManifest((m) {
-            asked = true;
-            m['colour'] = 'blue';
-            return true;
-          }),
-          isFalse);
-      expect(asked, isFalse, reason: 'there was nothing to edit');
-      expect(s.manifestFile.existsSync(), isFalse,
-          reason: 'a manifest made up from {} would carry no notebook id');
-    });
-
-    test('announcing a device keeps the ones already named', () {
-      final s = store()..ensureInitialised(notebookId: 'nb1', title: 'Book');
-      s.writeManifest({
-        ...s.readManifest(),
-        'devices': {
-          'devB': {'firstSeen': 5, 'label': 'Mac'}
-        },
-      });
-      s.announceDevice('devA');
-      final devices = (s.readManifest()['devices'] as Map).keys.toSet();
-      expect(devices, {'devA', 'devB'});
     });
   });
 }
