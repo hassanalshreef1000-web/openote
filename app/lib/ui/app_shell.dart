@@ -1736,6 +1736,13 @@ extension _PhoneShell on _AppShellState {
   /// safe area, so nothing is under the status bar, the notch or the gesture bar.
   Widget _phoneShell(BuildContext context, TreeNode? page) {
     final w = MediaQuery.sizeOf(context).width;
+    // **A phone on its side has no height to spare.** It is still a phone -
+    // `classifyDevice` measures the shorter side on a touch device, so rotating
+    // does not hand it the tablet's layout - but the top bar, the tab row and
+    // the page have to share about 390 logical pixels. So the top bar goes and
+    // its menu button moves into the head of the rail; the page keeps the
+    // height, which is the thing he is actually writing on.
+    final tall = MediaQuery.sizeOf(context).height >= 480;
     // Every panel is a sheet here: there is no room beside the page.
     final placed = _placedPanel(page, room: w, forceSheet: true);
     return Scaffold(
@@ -1756,7 +1763,7 @@ extension _PhoneShell on _AppShellState {
           onPointerDown: (_) => _ring.value = null,
           child: Stack(children: [
             Column(children: [
-              if (!app.phoneFullScreen)
+              if (!app.phoneFullScreen && tall)
                 PhoneTopBar(
                     app: app,
                     onMenu: () => _scaffoldKey.currentState?.openDrawer()),
@@ -1783,7 +1790,14 @@ extension _PhoneShell on _AppShellState {
                     left: 0,
                     top: 0,
                     bottom: 0,
-                    child: PhoneToolRail(app: app),
+                    child: PhoneToolRail(
+                      app: app,
+                      // Landscape: the top bar is gone, so the rail's head is
+                      // where the notebook is reached from.
+                      onMenu: tall
+                          ? null
+                          : () => _scaffoldKey.currentState?.openDrawer(),
+                    ),
                   ),
                 ]),
               ),

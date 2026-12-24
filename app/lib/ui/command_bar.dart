@@ -3119,8 +3119,16 @@ class _SheetTile extends StatelessWidget {
 /// it costs is a margin. It is drawn over the ink, so it takes the taps that
 /// land on it and passes nothing through to the canvas underneath.
 class PhoneToolRail extends StatelessWidget {
-  const PhoneToolRail({super.key, required this.app});
+  const PhoneToolRail({super.key, required this.app, this.onMenu});
   final AppState app;
+
+  /// **The way to the notebook, when the top bar is not there to hold it.**
+  ///
+  /// A phone on its side has no height to spend on a top bar, so the menu
+  /// button moves into the head of the rail rather than disappearing with the
+  /// bar it used to live in. Null keeps the rail as it is in portrait, where
+  /// the top bar carries it.
+  final VoidCallback? onMenu;
 
   /// One finger wide. Narrower than the docked desktop bar (56) because that
   /// one takes a column out of the window and this one only sits over the page.
@@ -3215,6 +3223,19 @@ class PhoneToolRail extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (onMenu != null)
+                        SizedBox(
+                          width: width,
+                          height: extent,
+                          child: IconTap(
+                            icon: Icons.menu,
+                            label: l.navSectionsHeader,
+                            size: extent * 0.48,
+                            width: width,
+                            height: extent,
+                            onPressed: onMenu,
+                          ),
+                        ),
                       for (final id in ids)
                         if (tool(id) case final w?)
                           SizedBox(
