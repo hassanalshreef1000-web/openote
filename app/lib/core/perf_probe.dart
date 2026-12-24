@@ -56,6 +56,10 @@ class _Section {
     if (ms > maxMs) maxMs = ms;
   }
 
+  void bump() {
+    count++;
+  }
+
   void clear() {
     count = 0;
     totalMs = 0;
@@ -122,6 +126,38 @@ abstract final class PerfProbe {
 
   static _Section _section(String name) =>
       _sections.putIfAbsent(name, () => _Section());
+
+  /// **The engine's arrival stamp of the newest pen sample not yet drawn.**
+  ///
+  /// `PointerEvent.timeStamp` is the engine's own stamp, in the same clock as
+  /// `SchedulerBinding.currentSystemFrameTimeStamp`, so the difference at paint
+  /// time is the latency the person actually feels: how long a point sat
+  /// waiting before it was drawn. Nothing else the probe records can show it —
+  /// a sample that arrives late produces no frame of its own, and a frame that
+  /// draws a stale sample is a perfectly fast frame.
+  static Duration? _newestSample;
+
+  /// A pen sample arrived. Counted, and remembered for [drewSample].
+  static void sample(Duration stamp) {
+    if (!enabled) return;
+    _newestSample = stamp;
+    _section('penSamples').bump();
+  }
+
+  /// The wet stroke has just been painted: record how old its newest point is.
+  ///
+  /// Cleared on use, so one sample is charged to one frame. A value that is
+  /// negative or absurd is a clock base this platform does not share, and is
+  /// dropped rather than reported: a wrong number is worse than none.
+  static void drewSample() {
+    final s = _newestSample;
+    if (s == null) return;
+    _newestSample = null;
+    final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final ms = (now - s).inMicroseconds / 1000;
+    if (ms < 0 || ms > 5000) return;
+    _section('penLatency').add(ms);
+  }
 
   /// Start timing [section], or null when the probe is off — in which case
   /// [done] is handed null and does nothing. Returns a null-typed stopwatch on

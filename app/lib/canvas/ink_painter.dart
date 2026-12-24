@@ -123,7 +123,12 @@ class InkPainter extends CustomPainter {
       canvas.restore();
     }
     // The wet stroke grows every sample — never cache it.
-    if (wet != null) _paintStroke(canvas, wet!, cache: false);
+    if (wet != null) {
+      _paintStroke(canvas, wet!, cache: false);
+      // Diagnostic only: how old the newest point drawn in this frame is. A
+      // null check and a subtraction in a normal build. See [PerfProbe].
+      PerfProbe.drewSample();
+    }
     PerfProbe.done(committed ? 'inkCommitted' : 'inkWet', sw);
   }
 
