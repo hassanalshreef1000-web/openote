@@ -86,6 +86,8 @@
   "commonOff": "关",
   "commonOn": "开",
   "commonOpen": "打开",
+
+  "commonRefresh": "刷新",
   "commonSkip": "跳过",
   "importBringingIn": "正在导入“{name}”：{done} / {total} 页…",
   "importCancelledLabel": "导入已取消。",

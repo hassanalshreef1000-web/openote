@@ -305,6 +305,9 @@ class LDe extends L {
   String get commonOpen => 'Öffnen';
 
   @override
+  String get commonRefresh => 'Aktualisieren';
+
+  @override
   String get commonSkip => 'Überspringen';
 
   @override

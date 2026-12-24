@@ -299,6 +299,9 @@ class LZh extends L {
   String get commonOpen => '打开';
 
   @override
+  String get commonRefresh => '刷新';
+
+  @override
   String get commonSkip => '跳过';
 
   @override

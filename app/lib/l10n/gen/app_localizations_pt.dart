@@ -303,6 +303,9 @@ class LPt extends L {
   String get commonOpen => 'Abrir';
 
   @override
+  String get commonRefresh => 'Atualizar';
+
+  @override
   String get commonSkip => 'Pular';
 
   @override

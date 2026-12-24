@@ -619,6 +619,8 @@ abstract class L {
   /// **'Open'**
   String get commonOpen;
 
+  String get commonRefresh;
+
   /// Button: leave a flow without completing it.
   ///
   /// In en, this message translates to:

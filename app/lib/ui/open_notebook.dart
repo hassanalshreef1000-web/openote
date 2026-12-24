@@ -78,7 +78,8 @@ class _ComputerDialog extends StatefulWidget {
   State<_ComputerDialog> createState() => _ComputerDialogState();
 }
 
-class _ComputerDialogState extends State<_ComputerDialog> {
+class _ComputerDialogState extends State<_ComputerDialog>
+    with WidgetsBindingObserver {
   /// Null while looking.
   List<FoundNotebook>? _found;
   bool _chose = false;
@@ -86,7 +87,32 @@ class _ComputerDialogState extends State<_ComputerDialog> {
   @override
   void initState() {
     super.initState();
+    // **The folder can change while the app is not looking at it.** His
+    // notebooks travel between the PC and the tablet by Syncthing, so a
+    // notebook can arrive in a folder this list reads while the app is in the
+    // background. Coming back to the list is exactly when it should be there.
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_scanClouds());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (_chose) return; // a folder he picked by hand: the list is that folder
+    unawaited(_rescan());
+  }
+
+  /// Look again, saying so while it happens rather than leaving the old list
+  /// on the screen as if it were current.
+  Future<void> _rescan() async {
+    setState(() => _found = null);
+    await _scanClouds();
   }
 
   /// The cloud folders this computer has, to a couple of levels: enough to find
@@ -208,6 +234,15 @@ class _ComputerDialogState extends State<_ComputerDialog> {
         ),
       ),
       actions: [
+        // **Ask again.** A notebook that arrived a minute ago is not in a list
+        // drawn a minute ago, and the one thing a person does when a list is
+        // out of date is look for a way to refresh it.
+        if (_found != null)
+          TextButton.icon(
+            icon: const Icon(Icons.refresh, size: 18),
+            label: Text(l.commonRefresh),
+            onPressed: _rescan,
+          ),
         TextButton.icon(
           icon: const Icon(Icons.folder_open_outlined, size: 18),
           label: Text(l.openFolderChoose),

@@ -303,6 +303,9 @@ class LEs extends L {
   String get commonOpen => 'Abrir';
 
   @override
+  String get commonRefresh => 'Actualizar';
+
+  @override
   String get commonSkip => 'Omitir';
 
   @override

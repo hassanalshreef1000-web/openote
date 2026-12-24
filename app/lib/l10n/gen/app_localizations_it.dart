@@ -304,6 +304,9 @@ class LIt extends L {
   String get commonOpen => 'Apri';
 
   @override
+  String get commonRefresh => 'Aggiorna';
+
+  @override
   String get commonSkip => 'Salta';
 
   @override

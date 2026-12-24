@@ -86,6 +86,8 @@
   "commonOff": "No",
   "commonOn": "Sí",
   "commonOpen": "Abrir",
+
+  "commonRefresh": "Actualizar",
   "commonSkip": "Omitir",
   "importBringingIn": "Importando «{name}»: {done} de {total} páginas…",
   "importCancelledLabel": "Importación cancelada.",

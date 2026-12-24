@@ -304,6 +304,9 @@ class LFr extends L {
   String get commonOpen => 'Ouvrir';
 
   @override
+  String get commonRefresh => 'Actualiser';
+
+  @override
   String get commonSkip => 'Passer';
 
   @override

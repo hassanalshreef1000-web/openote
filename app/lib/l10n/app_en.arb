@@ -411,6 +411,11 @@
     "description": "One half of an on/off pair, shown as a highlighted segment rather than a switch."
   },
   "commonOpen": "Open",
+
+  "commonRefresh": "Refresh",
+  "@commonRefresh": {
+    "description": "Look again at a list that can change on disk."
+  },
   "@commonOpen": {
     "description": "Button: open the notebook named beside it."
   },

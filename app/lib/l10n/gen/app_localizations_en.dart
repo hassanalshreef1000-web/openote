@@ -302,6 +302,9 @@ class LEn extends L {
   String get commonOpen => 'Open';
 
   @override
+  String get commonRefresh => 'Refresh';
+
+  @override
   String get commonSkip => 'Skip';
 
   @override
