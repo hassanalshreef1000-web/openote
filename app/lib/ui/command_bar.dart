@@ -1178,7 +1178,7 @@ class _CommandBarState extends State<CommandBar>
   /// No exact-size slider for the eraser: that dialog is written around
   /// `penSize` and its dot preview, and a slider for a radius would need its
   /// own dialog for no gain - the four presets cover the range people use.
-  Widget _sizeControl(BuildContext context, L l) {
+  ToolbarControl _sizeControl(BuildContext context, L l) {
     final eraser = app.tool == Tool.eraser;
     final sizes = eraser ? kEraserSizes : kPenSizes;
     void pick(double v) {
