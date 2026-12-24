@@ -731,6 +731,50 @@ in landscape.
 
 - **Frame times** *(added 24 December 2026)*. Settings ▸ Appearance has a switch that puts the engine's own build and raster times, plus the ink layers and the page background, in the corner of the screen, rolled up twice a second. It exists so a report of "it lags" can come with numbers from the machine that lags without an instrumented build. Off it costs one bool check per timed section and writes nothing; it is never on by default, and it is not a diagnostics build: the same installer carries it.
 
+### 7d-2. The phone's rail and its full screen *(added 24 December — normative)*
+
+**The phone's tools are a column down the left edge, and every one of them is on
+the screen.** A row at the foot of the screen is a promise a phone cannot keep:
+six tools fill it, a seventh sits off the end, and reaching the rest means
+dragging the row sideways with the hand that is meant to be writing. The owner's
+words, with a desktop rail beside them: *"I want it to be on the left side easy
+to reach by finger and all of them are showing up not that I have to drag them
+to see the other side of tool bar."*
+
+- **Width 52.** One finger. It lies ON the page rather than beside it — the page
+  is the thing being written on and keeps its full width — so what it costs is a
+  margin, not a column.
+- **Height is shared, not fixed.** Each button's extent comes from the rail's
+  height and the number of tools chosen, clamped between 24 and 46 (§`PhoneToolRail.extentFor`).
+  That is what makes "all of them" true on a small phone as well as a large one,
+  and it is why the rail never scrolls. Nothing in it is ever reached by dragging.
+- **The list is his.** The tools and their order are `AppState.phoneTools`,
+  chosen in Settings ▸ Toolbar buttons or the Page sheet. `Aa` is not in the
+  list and cannot be: it is the door to every control that is not one tap wide,
+  and it stays at the foot of the screen with undo, redo and the four tabs.
+- **Landscape keeps the height.** A phone on its side is still a phone
+  (`classifyDevice` measures the shorter side on a touch device). On a short
+  window the top bar is dropped and its menu button moves to the head of the
+  rail, so the page keeps the height instead of the frame taking it. Nothing is
+  locked: rotating back restores the bar.
+
+**Full screen on a phone is the system UI mode, not a window style.** The
+desktop's full screen restyles the window (F11); a phone has no window to
+restyle, so `immersiveSticky` takes the status and gesture bars away, the app's
+own top bar goes with them, and the safe-area padding goes too, since it was
+there for bars that are no longer drawn. **The way out is always on the screen**
+— a round button in the top corner, in every state — because a mode you cannot
+leave without knowing a gesture is a trap.
+
+**A phone or tablet draws its own pointer for a hovering pen.** Samsung does not
+draw a system cursor for an external pen tablet over OTG, so the pen works and
+the pressure arrives while the nib is down, and until it touches there is
+nothing saying where it will land. The canvas draws a small ring in screen
+space (§`OverlayPainter`), from `stylus`, `invertedStylus` or `mouse` — a pen
+tablet over OTG usually identifies as a mouse — and never from touch. It goes
+the moment the nib lands and is retired after 700ms of no hover, because a pen
+carried out of range sends no event to say so. Desktop keeps the system cursor.
+
 ## 7e. Indicators: badges, counters and progress *(added 2026-08-05 — normative)*
 
 **Badges** — a count on a toggle (cards due, items today). `caption` weight
