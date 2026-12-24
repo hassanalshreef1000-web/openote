@@ -2521,11 +2521,18 @@ class _PageCanvasState extends State<PageCanvas> {
                 // has any reason to repaint when it does.
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: HoverPointerPainter(
-                        hoverAt: _hoverAt,
-                        color: Theme.of(context).colorScheme.primary,
-                        halo: context.surfaces.canvas,
+                    // **Its own boundary, or it drags the overlay with it.**
+                    // Two CustomPaints in one Stack share one layer, so a pen
+                    // sample repainting the ring repainted the eraser's ring,
+                    // the lasso and the marquee too - which is exactly what
+                    // `eraser_ring_test` counts.
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: HoverPointerPainter(
+                          hoverAt: _hoverAt,
+                          color: Theme.of(context).colorScheme.primary,
+                          halo: context.surfaces.canvas,
+                        ),
                       ),
                     ),
                   ),
