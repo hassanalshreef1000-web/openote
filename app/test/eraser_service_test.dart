@@ -105,9 +105,15 @@ void main() {
       }
       // The cut is at the circle's edge, not at the nearest sample: the gap
       // between the two fragments is about the diameter of the circle.
+      //
+      // **Plus the ink's own half width.** The eraser cuts the ink, not the
+      // centre line the points describe, so the gap is `2 * (radius +
+      // halfWidth)` — a stroke is drawn `size / 2` wider than its points (see
+      // `EraserService.halfWidth`, and the fragments it used to leave behind).
       final left = out.first.bounds().maxX;
       final right = out.last.bounds().minX;
-      expect(right - left, closeTo(24, 2),
+      final reach = 12 + EraserService.halfWidth(s);
+      expect(right - left, closeTo(2 * reach, 1),
           reason: 'the ink should stop at the eraser, not at a sample');
     });
   });
@@ -129,8 +135,9 @@ void main() {
 
     test('the hit test and the slice agree about a near miss', () {
       final s = _stroke(_line(50, y: 0));
-      // Just outside the radius, straight above the line.
-      final near = Offset(100, 9.5);
+      // Just outside the reach of the ink: the eraser's radius plus the
+      // stroke's own half width, and then a whole unit clear of that.
+      final near = Offset(100, 9 + EraserService.halfWidth(s) + 1);
       expect(EraserService.hitTestStroke(s, near, 9), isFalse);
       expect(EraserService.sliceStroke(s, near, 9).length, 1);
 
