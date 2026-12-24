@@ -637,9 +637,10 @@ void _pullStaysInteractive(bool Function() haveSqlite) {
           pages: 400, firstSeq: 1000, idPrefix: 'q');
 
       final pull = app.syncPull(nb.id);
-      // sleep-ok: the fold has no observable start to wait on, and this test
-      // has to act inside one; 5 ms is well inside a 400-page fold, which is
-      // the same assumption the neighbouring test makes.
+      // The fold has no observable start to wait on, and this test has to act
+      // inside one; 5 ms is well inside a 400-page fold, which is the same
+      // assumption the neighbouring test makes.
+      // sleep-ok: no condition exists to wait for here.
       await Future<void>.delayed(const Duration(milliseconds: 5));
       // Mid-fold, on a page the other device also touched, the person rubs ink
       // out. The debounce is cancelled on purpose so this measures the reload
