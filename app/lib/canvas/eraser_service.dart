@@ -39,6 +39,22 @@ import '../model/models.dart';
 class EraserService {
   EraserService._();
 
+  /// **How far the ink reaches either side of the stroke's own centre line.**
+  ///
+  /// A stroke is a list of points and the painter turns those points into a
+  /// perfect-freehand OUTLINE: `InkPainter._outlineRange` asks for
+  /// `size: s.size * (s.tool == 'highlighter' ? 3 : 1)`, so the drawn mark is
+  /// about `size / 2` wider than the line the points describe (1.5x that for a
+  /// highlighter, whose outline is three times as wide).
+  ///
+  /// The eraser has to cut at the edge of the INK, not at the centre line.
+  /// Cutting the centre line left a stub of every clipped stroke whose ink
+  /// still reached `size / 2` into the rubbed area, which on a dense scribble
+  /// is a fragment at every crossing: reported as *"when it erases it leaves
+  /// pieces"*.
+  static double halfWidth(Stroke s) =>
+      s.size * (s.tool == 'highlighter' ? 3 : 1) / 2;
+
   /// Tests whether the eraser's capsule — the sweep from [from] to [to], of
   /// [radius] (page units) — touches [stroke]. With `from == to` this is their
   /// circle, which is what a tap is.
@@ -46,10 +62,12 @@ class EraserService {
       Stroke stroke, Offset from, Offset to, double radius) {
     final n = stroke.x.length;
     if (n == 0) return false;
+    // The ink's edge, not the centre line's: see [halfWidth].
+    final r = radius + halfWidth(stroke);
 
     // 1. Broad-phase rejection: the stroke's box against the capsule's box.
     final b = stroke.bounds();
-    final box = Rect.fromPoints(from, to).inflate(radius);
+    final box = Rect.fromPoints(from, to).inflate(r);
     if (b.maxX < box.left ||
         b.minX > box.right ||
         b.maxY < box.top ||
@@ -59,15 +77,14 @@ class EraserService {
 
     // 2. A dot.
     if (n == 1) {
-      return _distToSegment(Offset(stroke.x[0], stroke.y[0]), from, to) <=
-          radius;
+      return _distToSegment(Offset(stroke.x[0], stroke.y[0]), from, to) <= r;
     }
 
     // 3. Narrow phase: every stroke segment against the eraser's sweep.
     for (var i = 0; i < n - 1; i++) {
       final p1 = Offset(stroke.x[i], stroke.y[i]);
       final p2 = Offset(stroke.x[i + 1], stroke.y[i + 1]);
-      if (_segmentsWithin(p1, p2, from, to, radius)) return true;
+      if (_segmentsWithin(p1, p2, from, to, r)) return true;
     }
     return false;
   }
@@ -83,10 +100,14 @@ class EraserService {
       Stroke stroke, Offset from, Offset to, double radius) {
     final n = stroke.x.length;
     if (n == 0) return [];
+    // **Cut at the ink's edge, not the centre line's.** The eraser's own radius
+    // is what the ring shows; the stroke's half width is what the paint adds
+    // outside that line, and ink inside the swept area is ink that must go.
+    final r = radius + halfWidth(stroke);
 
     // 1. Broad phase, exactly as the hit test.
     final b = stroke.bounds();
-    final box = Rect.fromPoints(from, to).inflate(radius);
+    final box = Rect.fromPoints(from, to).inflate(r);
     if (b.maxX < box.left ||
         b.minX > box.right ||
         b.maxY < box.top ||
@@ -96,13 +117,12 @@ class EraserService {
 
     // 2. A dot.
     if (n == 1) {
-      return _distToSegment(Offset(stroke.x[0], stroke.y[0]), from, to) <=
-              radius
+      return _distToSegment(Offset(stroke.x[0], stroke.y[0]), from, to) <= r
           ? []
           : [stroke];
     }
 
-    bool isInside(Offset p) => _distToSegment(p, from, to) <= radius;
+    bool isInside(Offset p) => _distToSegment(p, from, to) <= r;
 
     // Runs of surviving points, with the crossing points spliced in at the
     // capsule's edge. `p` and `t` ride along where the stroke has them; a
@@ -127,23 +147,21 @@ class EraserService {
       final p2Inside = isInside(Offset(p2.x, p2.y));
 
       if (!p1Inside && !p2Inside) {
-        // Both ends outside, but a long segment can still pass straight
-        // through: a stroke drawn quickly has points far apart, and that is
-        // exactly the stroke this eraser is for. Ask the midpoint.
-        final mid = _Pt(
-          (p1.x + p2.x) / 2,
-          (p1.y + p2.y) / 2,
-          (p1.p + p2.p) / 2,
-          p1.t == null || p2.t == null ? p1.t : ((p1.t! + p2.t!) / 2).round(),
-        );
-        if (!isInside(Offset(mid.x, mid.y))) {
+        // **Both ends outside is not "no crossing".** A long segment can pass
+        // straight through — a stroke drawn quickly has points far apart, and
+        // that is exactly the stroke this eraser is for. Asking only the
+        // MIDPOINT was wrong: the inside of a straight segment through a convex
+        // capsule is one interval, and a chord that sits near either end leaves
+        // the midpoint outside. That is the fast zigzag, where the eraser
+        // clipped the ink and left the middle of the segment uncut.
+        final chord = _chord(p1, p2, isInside, r);
+        if (chord == null) {
           run.add(p2);
           continue;
         }
-        // Through: entry on the first half, exit on the second.
-        run.add(_crossing(p1, mid, isInside, false));
+        run.add(chord.$1);
         if (run.length > 1) runs.add(run);
-        run = [_crossing(mid, p2, isInside, true), p2];
+        run = [chord.$2, p2];
         continue;
       }
       if (p1Inside && p2Inside) continue; // both erased
@@ -165,8 +183,8 @@ class EraserService {
     if (runs.isEmpty) return [];
 
     return [
-      for (final r in runs)
-        if (r.isNotEmpty) _strokeFrom(r, stroke),
+      for (final kept in runs)
+        if (kept.isNotEmpty) _strokeFrom(kept, stroke),
     ];
   }
 
@@ -174,6 +192,46 @@ class EraserService {
   static List<Stroke> sliceStroke(
           Stroke stroke, Offset center, double radius) =>
       sliceCapsule(stroke, center, center, radius);
+
+  /// Where [p1]-[p2] enters and leaves the capsule, or null when it misses.
+  ///
+  /// The capsule is convex, so the inside of a straight segment is ONE
+  /// interval. Step along the segment a quarter of a radius at a time, take the
+  /// first and last step found inside, and bisect both ends of that interval. A
+  /// chord shorter than the step is a graze on the very edge of the eraser and
+  /// is left uncut, which is the harmless direction: the ink's own half width
+  /// already covers it.
+  static (_Pt, _Pt)? _chord(
+      _Pt p1, _Pt p2, bool Function(Offset) isInside, double radius) {
+    final len = (Offset(p2.x, p2.y) - Offset(p1.x, p1.y)).distance;
+    final step = math.max(radius / 4, 0.5);
+    final steps = math.max(2, (len / step).ceil());
+    int? first;
+    var last = -1;
+    for (var k = 1; k < steps; k++) {
+      final q = _lerp(p1, p2, k / steps);
+      if (isInside(Offset(q.x, q.y))) {
+        first ??= k;
+        last = k;
+      }
+    }
+    if (first == null) return null;
+    final entry = _crossing(_lerp(p1, p2, (first - 1) / steps),
+        _lerp(p1, p2, first / steps), isInside, false);
+    final exit = _crossing(_lerp(p1, p2, last / steps),
+        _lerp(p1, p2, (last + 1) / steps), isInside, true);
+    return (entry, exit);
+  }
+
+  /// A point [t] of the way from [a] to [b], channels carried along.
+  static _Pt _lerp(_Pt a, _Pt b, double t) => _Pt(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.p + (b.p - a.p) * t,
+        a.t == null || b.t == null
+            ? a.t
+            : (a.t! + (b.t! - a.t!) * t).round(),
+      );
 
   /// Where the segment [p1]-[p2] crosses the capsule's edge, by bisection.
   ///

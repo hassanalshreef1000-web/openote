@@ -1052,6 +1052,9 @@ class _PageCanvasState extends State<PageCanvas> {
 
   void _addPoint(PointerEvent e, Offset pagePt) {
     final w = _wet!;
+    // Diagnostic only: the engine's stamp, so the probe can say how long this
+    // point waited to be drawn. See [PerfProbe.sample].
+    PerfProbe.sample(e.timeStamp);
     w.x.add(pagePt.dx);
     w.y.add(pagePt.dy);
     w.p.add(e.pressure.isFinite && e.pressureMax > 0
@@ -1193,7 +1196,9 @@ class _PageCanvasState extends State<PageCanvas> {
       // touches. This runs per pointer sample, so skipping distant blocks
       // before looking at any stroke is what keeps erasing cheap on an
       // ink-heavy page.
-      if (!_blockRect(bl).inflate(radius).overlaps(circle)) continue;
+      if (!_blockRect(bl).inflate(radius + _inkReach(bl)).overlaps(circle)) {
+        continue;
+      }
       final strokes = InkStorage.strokesOf(bl.content);
       // Reuse the decoded strokes rather than re-parsing JSON per sample.
       final decoded = _strokesOf(bl);
@@ -1274,8 +1279,29 @@ class _PageCanvasState extends State<PageCanvas> {
     }
   }
 
-  void _refitInkBounds(Block b) {
-    var mnx = double.infinity, mny = double.infinity, mxx = -1e18, mxy = -1e18;
+  /// **How far [bl]'s ink reaches beyond the box that is stored for it.**
+  ///
+  /// The block's box is refit from the CENTRE LINE of the strokes it still
+  /// holds, and the cheap reject below tests that box. The paint reaches about
+  /// half a brush width further (see `EraserService.halfWidth`), so a capsule
+  /// that overlaps only that outer band was rejected before any stroke was
+  /// looked at — the ring passed over visible ink and nothing happened.
+  ///
+  /// Free for blocks whose strokes are already decoded, which is every block
+  /// that has been cut once; zero for the rest, which is exactly the behaviour
+  /// before this existed.
+  double _inkReach(Block bl) {
+    final hit = _strokeCache[bl.id];
+    if (hit == null) return 0;
+    var widest = 0.0;
+    for (final s in hit.strokes) {
+      final hw = EraserService.halfWidth(s);
+      if (hw > widest) widest = hw;
+    }
+    return widest;
+  }
+
+  void _refitInkBounds(Block b) {    var mnx = double.infinity, mny = double.infinity, mxx = -1e18, mxy = -1e18;
     for (final sj in InkStorage.strokesOf(b.content)) {
       final s = Stroke.fromJson((sj as Map).cast<String, dynamic>());
       final bb = s.bounds();
