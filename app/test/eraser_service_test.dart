@@ -178,17 +178,25 @@ void main() {
     });
 
     test('a capsule erases a band, and the band is as wide as the radius', () {
-      // Two parallel lines, one just inside the swipe's reach and one just
-      // outside it.
-      final near = _stroke([for (var i = 0; i < 40; i++) Offset(i * 2.0, 109)]);
-      final far = _stroke([for (var i = 0; i < 40; i++) Offset(i * 2.0, 118)]);
+      // A swipe ALONG a line: everything within the radius of that path goes,
+      // and nothing outside it does. The two lines sit 9px and 18px below the
+      // swipe, either side of a 12px radius.
+      final near = _stroke([for (var i = 0; i < 80; i++) Offset(i * 2.0, 109)]);
+      final far = _stroke([for (var i = 0; i < 80; i++) Offset(i * 2.0, 118)]);
       final from = const Offset(40, 100);
-      final to = const Offset(40, 140);
+      final to = const Offset(80, 100);
 
-      expect(EraserService.sliceCapsule(near, from, to, 12), isEmpty,
-          reason: 'a line 9px from the swipe is inside a 12px eraser');
-      expect(EraserService.sliceCapsule(far, from, to, 12).length, 1,
-          reason: 'a line 18px away is outside it');
+      final cut = EraserService.sliceCapsule(near, from, to, 12);
+      expect(cut.length, 2, reason: 'the stretch under the swipe should go');
+      for (final f in cut) {
+        final b = f.bounds();
+        expect(b.maxX < 40 || b.minX > 80, isTrue,
+            reason: 'a fragment survived under the swipe');
+      }
+
+      final whole = EraserService.sliceCapsule(far, from, to, 12);
+      expect(whole.length, 1, reason: 'a line 18px away is outside a 12px sweep');
+      expect(identical(whole.first, far), isTrue);
     });
   });
 
