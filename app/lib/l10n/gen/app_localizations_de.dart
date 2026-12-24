@@ -4750,6 +4750,9 @@ class LDe extends L {
   String get phoneToolbarRemove => 'Entfernen';
 
   @override
+  String get phoneToolbarReset => 'Auf die Voreinstellung zurücksetzen';
+
+  @override
   String get kmToolbar => 'Werkzeugleiste ein- oder ausblenden';
 
   @override

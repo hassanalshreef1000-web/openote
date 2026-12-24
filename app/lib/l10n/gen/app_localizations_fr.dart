@@ -4748,6 +4748,9 @@ class LFr extends L {
   String get phoneToolbarRemove => 'Retirer';
 
   @override
+  String get phoneToolbarReset => 'Rétablir les valeurs par défaut';
+
+  @override
   String get kmToolbar => 'Afficher ou masquer la barre d’outils';
 
   @override

@@ -8879,6 +8879,11 @@
     "description": "Toolbar buttons: the tools not in the row, offered to add."
   },
   "phoneToolbarRemove": "Remove",
+
+  "phoneToolbarReset": "Reset to the default",
+  "@phoneToolbarReset": {
+    "description": "Put the tools back to the set the app ships with."
+  },
   "@phoneToolbarRemove": {
     "description": "Toolbar buttons: takes a tool out of the row."
   }

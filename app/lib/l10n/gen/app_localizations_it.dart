@@ -4743,6 +4743,9 @@ class LIt extends L {
   String get phoneToolbarRemove => 'Rimuovi';
 
   @override
+  String get phoneToolbarReset => 'Ripristina i valori predefiniti';
+
+  @override
   String get kmToolbar => 'Mostra o nascondi la barra';
 
   @override

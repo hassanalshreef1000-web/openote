@@ -1760,6 +1760,8 @@
     "description": "Toolbar buttons: the tools not in the row, offered to add."
   },
   "phoneToolbarRemove": "Remover",
+
+  "phoneToolbarReset": "Restaurar os padrões",
   "@phoneToolbarRemove": {
     "description": "Toolbar buttons: takes a tool out of the row."
   }

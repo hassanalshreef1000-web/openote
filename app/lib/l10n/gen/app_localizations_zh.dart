@@ -4499,6 +4499,9 @@ class LZh extends L {
   String get phoneToolbarRemove => '移除';
 
   @override
+  String get phoneToolbarReset => '恢复默认';
+
+  @override
   String get kmToolbar => '显示或隐藏工具栏';
 
   @override

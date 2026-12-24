@@ -4699,6 +4699,9 @@ class LEn extends L {
   String get phoneToolbarRemove => 'Remove';
 
   @override
+  String get phoneToolbarReset => 'Reset to the default';
+
+  @override
   String get kmToolbar => 'Show or hide the toolbar';
 
   @override

@@ -4734,6 +4734,9 @@ class LEs extends L {
   String get phoneToolbarRemove => 'Quitar';
 
   @override
+  String get phoneToolbarReset => 'Restablecer los valores predeterminados';
+
+  @override
   String get kmToolbar => 'Mostrar u ocultar la barra';
 
   @override

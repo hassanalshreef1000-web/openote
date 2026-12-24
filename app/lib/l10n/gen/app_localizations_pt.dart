@@ -4730,6 +4730,9 @@ class LPt extends L {
   String get phoneToolbarRemove => 'Remover';
 
   @override
+  String get phoneToolbarReset => 'Restaurar os padrões';
+
+  @override
   String get kmToolbar => 'Mostrar ou ocultar a barra';
 
   @override

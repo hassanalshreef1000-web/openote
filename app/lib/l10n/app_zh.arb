@@ -1760,6 +1760,8 @@
     "description": "Toolbar buttons: the tools not in the row, offered to add."
   },
   "phoneToolbarRemove": "移除",
+
+  "phoneToolbarReset": "恢复默认",
   "@phoneToolbarRemove": {
     "description": "Toolbar buttons: takes a tool out of the row."
   }

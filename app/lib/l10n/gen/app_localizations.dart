@@ -7393,6 +7393,8 @@ abstract class L {
   /// **'Remove'**
   String get phoneToolbarRemove;
 
+  String get phoneToolbarReset;
+
   /// Shortcut list: the chord that shows and hides the toolbar.
   ///
   /// In en, this message translates to:
