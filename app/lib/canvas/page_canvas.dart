@@ -1190,10 +1190,40 @@ class _PageCanvasState extends State<PageCanvas> {
     // Undo is pushed once per gesture, and only when there is ink the circle
     // could touch. A tap on blank page used to leave an undo step that did
     // nothing, which reads as undo being broken once.
+    // **The block's rect, healed from the block's own strokes when the cheap
+    // test says the eraser cannot reach it.** An ink block's box is derived
+    // data - `_refitInkBounds` recomputes it whenever a stroke is added - but
+    // nothing recomputes it when a page is loaded, so a document saved by a
+    // build that wrote the box wrong (or merged from one that did) carries a
+    // box smaller than its ink for good. Every stroke outside that box was
+    // then skipped before it was ever asked: *"there are parts he passes over
+    // with the eraser that do not get erased at all"*, on ink the painter
+    // still draws, because its cull pads the same box by 200 page units while
+    // this one pads it by the eraser radius.
+    //
+    // One function rather than the test written twice, so the undo push and
+    // the cut always agree about whether the eraser reached this block.
+    Rect? reachable(Block bl) {
+      final box = _blockRect(bl);
+      if (box.inflate(radius + _inkReach(bl)).overlaps(circle)) return box;
+      final reach = _widestHalfWidth(bl);
+      if (reach <= 0) return null;
+      if (box.inflate(radius + reach).overlaps(circle)) return box;
+      final ink = _inkBoundsOf(_strokesOf(bl));
+      if (ink == null || !ink.inflate(radius + reach).overlaps(circle)) {
+        return null;
+      }
+      // The box is wrong, not the eraser: repair it from the strokes, so this
+      // block cannot lie again to the eraser, to selection, or to a marquee.
+      _refitInkBounds(bl);
+      app.updateBlock(bl);
+      return _blockRect(bl);
+    }
+
     if (!_eraseUndoPushed) {
       for (final bl in app.blocks) {
         if (bl.type != BlockType.ink) continue;
-        if (_blockRect(bl).inflate(radius).overlaps(circle)) {
+        if (reachable(bl) != null) {
           app.pushUndo();
           _eraseUndoPushed = true;
           break;
@@ -1214,13 +1244,7 @@ class _PageCanvasState extends State<PageCanvas> {
       // ink's outer band, the block was rejected, and the stroke was never
       // asked. So a block the plain test was about to skip is decoded once and
       // asked again, which costs nothing for the blocks that are nowhere near.
-      final box = _blockRect(bl);
-      if (!box.inflate(radius + _inkReach(bl)).overlaps(circle)) {
-        final reach = _widestHalfWidth(bl);
-        if (reach <= 0 || !box.inflate(radius + reach).overlaps(circle)) {
-          continue;
-        }
-      }
+      if (reachable(bl) == null) continue;
       final strokes = InkStorage.strokesOf(bl.content);
       // Reuse the decoded strokes rather than re-parsing JSON per sample.
       final decoded = _strokesOf(bl);
@@ -1322,6 +1346,21 @@ class _PageCanvasState extends State<PageCanvas> {
   /// time. Only ever reached for a block the cached test was about to skip, so
   /// the decode is paid once per block rather than once per sample.
   double _widestHalfWidth(Block bl) => _widestHalfWidthOf(_strokesOf(bl));
+
+  /// The page-space box the ink itself covers, or null when there is none.
+  static Rect? _inkBoundsOf(List<Stroke> strokes) {
+    var mnx = double.infinity, mny = double.infinity;
+    var mxx = -double.infinity, mxy = -double.infinity;
+    for (final s in strokes) {
+      final bb = s.bounds();
+      if (bb.minX < mnx) mnx = bb.minX;
+      if (bb.minY < mny) mny = bb.minY;
+      if (bb.maxX > mxx) mxx = bb.maxX;
+      if (bb.maxY > mxy) mxy = bb.maxY;
+    }
+    if (!mnx.isFinite) return null;
+    return Rect.fromLTRB(mnx, mny, mxx, mxy);
+  }
 
   static double _widestHalfWidthOf(List<Stroke> strokes) {
     var widest = 0.0;
