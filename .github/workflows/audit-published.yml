@@ -21,7 +21,6 @@ permissions:
 env:
   ASSET_URL: https://github.com/hassanalshreef1000-web/openote/releases/download/patched-2026-12-25b/Openote-Dev-Setup-0bb1272.exe
   ASSET_SHA256: 195fb3bebfde6abbb096ff569af5e65a65d56c639c6693557d9f726120774132
-  INSTALL_DIR: C:\Program Files\OpenoteDev
 
 jobs:
   audit:
@@ -65,8 +64,26 @@ jobs:
             '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $state 'install.log')"
           ) -Wait -PassThru
           "installer exit code: $($p.ExitCode)"
-          $exe = Join-Path $env:INSTALL_DIR 'openote.exe'
-          if (-not (Test-Path $exe)) { throw "no executable at $exe after installing" }
+
+          # **Where it actually went, found rather than assumed.** The .iss sets
+          # `PrivilegesRequired=lowest`, so `{autopf}` is %LOCALAPPDATA%\Programs
+          # and not Program Files — the first version of this job looked in
+          # Program Files, found nothing, and failed with the installer having
+          # exited 0.
+          $candidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\OpenoteDev\openote.exe'),
+            (Join-Path $env:ProgramFiles 'OpenoteDev\openote.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'OpenoteDev\openote.exe')
+          )
+          $exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) {
+            Write-Host '--- install.log tail'
+            if (Test-Path (Join-Path $state 'install.log')) {
+              Get-Content (Join-Path $state 'install.log') -Tail 40
+            }
+            throw "no openote.exe in any of: $($candidates -join '; ')"
+          }
+          Set-Content -Path (Join-Path $state 'exe-path.txt') -Value $exe -NoNewline
           "installed exe: $exe"
           "installed exe sha256: $((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())"
           "installed exe version: $((Get-Item $exe).VersionInfo.ProductName) / $((Get-Item $exe).VersionInfo.CompanyName)"
@@ -135,7 +152,7 @@ jobs:
         shell: pwsh
         run: |
           $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
-          $exe = Join-Path $env:INSTALL_DIR 'openote.exe'
+          $exe = Get-Content (Join-Path $state 'exe-path.txt') -Raw
           $out = Join-Path $state 'stdout.txt'
           $err = Join-Path $state 'stderr.txt'
           $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) `
