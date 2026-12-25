@@ -1,0 +1,254 @@
+name: Audit the published Windows build
+
+# **The published file, not a rebuild.**
+#
+# first-launch.yml proves the property about the code on the branch. This proves
+# it about one exact artifact: it downloads the installer from the release, checks
+# its SHA-256 against the value published with it, installs it, and then runs the
+# same audit — a decoy workspace in Documents\Openote, an empty app-data folder,
+# the installed executable launched for thirty seconds, and then Security event
+# 4663 for anything that read the decoy.
+#
+# The answer this gives is of the form "this exact published file, audited".
+on:
+  push:
+    branches: ['patched-build-dev']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ASSET_URL: https://github.com/hassanalshreef1000-web/openote/releases/download/patched-2026-12-25b/Openote-Dev-Setup-0bb1272.exe
+  ASSET_SHA256: 195fb3bebfde6abbb096ff569af5e65a65d56c639c6693557d9f726120774132
+  INSTALL_DIR: C:\Program Files\OpenoteDev
+
+jobs:
+  audit:
+    runs-on: windows-latest
+    # A silent installer that decides to ask for elevation would otherwise sit
+    # there until the six-hour default. Twenty minutes is generous for a
+    # download, an install and a thirty-second run.
+    timeout-minutes: 20
+    steps:
+      # **The bytes are checked before they are run.** A published asset that
+      # does not match the hash published beside it is not the file anybody
+      # agreed to, and auditing it would answer a question nobody asked.
+      - name: Download the published installer and check its hash
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          New-Item -ItemType Directory -Force -Path $state | Out-Null
+          $setup = Join-Path $state 'Openote-Dev-Setup-0bb1272.exe'
+          Invoke-WebRequest -Uri $env:ASSET_URL -OutFile $setup -UseBasicParsing
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "downloaded: $setup"
+          "bytes: $((Get-Item $setup).Length)"
+          "sha256: $hash"
+          "expected: $($env:ASSET_SHA256)"
+          if ($hash -ne $env:ASSET_SHA256) {
+            Write-Host "::error::the downloaded asset does not match the published sha256"
+            throw "sha256 mismatch: $hash"
+          }
+
+      - name: Install it silently
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $setup = Join-Path $state 'Openote-Dev-Setup-0bb1272.exe'
+          # Inno Setup's silent switches. `skipifsilent` on the [Run] entry means
+          # the installer does not launch the app for us, which is what we want:
+          # the launch below is the one being audited.
+          $p = Start-Process -FilePath $setup -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $state 'install.log')"
+          ) -Wait -PassThru
+          "installer exit code: $($p.ExitCode)"
+          $exe = Join-Path $env:INSTALL_DIR 'openote.exe'
+          if (-not (Test-Path $exe)) { throw "no executable at $exe after installing" }
+          "installed exe: $exe"
+          "installed exe sha256: $((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())"
+          "installed exe version: $((Get-Item $exe).VersionInfo.ProductName) / $((Get-Item $exe).VersionInfo.CompanyName)"
+
+      # The decoy, the empty app-data folder, and the audit, exactly as
+      # first-launch.yml does them — kept in step by hand, because the two jobs
+      # answer different questions and sharing a script would hide which one ran.
+      - name: Set up the decoy, empty the app-data workspace, arm auditing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $docs = [Environment]::GetFolderPath('MyDocuments')
+          $decoy = Join-Path $docs 'Openote'
+          $appData = Join-Path $env:APPDATA 'org.openote\openote-dev\Openote'
+
+          if (Test-Path $appData) { Remove-Item -Recurse -Force $appData }
+          New-Item -ItemType Directory -Force -Path $decoy | Out-Null
+          Set-Content -Path (Join-Path $decoy 'workspace.json') -NoNewline `
+            -Value '{"format":2,"notebooks":[]}'
+
+          $decoyFile = Get-Item (Join-Path $decoy 'workspace.json')
+          $before = [ordered]@{
+            decoy            = $decoy
+            appData          = $appData
+            decoyHash        = (Get-FileHash $decoyFile.FullName -Algorithm SHA256).Hash
+            decoyAccessTicks = $decoyFile.LastAccessTimeUtc.Ticks
+            decoyFiles       = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
+          }
+
+          $audit = [ordered]@{ armed = $false; error = $null }
+          try {
+            $out = & auditpol /set /subcategory:"{0CCE921D-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $out = & auditpol /set /subcategory:"File System" /success:enable /failure:enable 2>&1
+              if ($LASTEXITCODE -ne 0) { throw "auditpol refused: $($out -join ' ')" }
+            }
+            $acl = Get-Acl -Path $decoyFile.FullName -Audit
+            $acl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
+              'Everyone', 'ReadData,ReadAttributes,ReadExtendedAttributes,ReadPermissions',
+              'Success')))
+            Set-Acl -Path $decoyFile.FullName -AclObject $acl
+            $dacl = Get-Acl -Path $decoy -Audit
+            $dacl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
+              'Everyone', 'ListDirectory,ReadData,ReadAttributes', 'Success')))
+            Set-Acl -Path $decoy -AclObject $dacl
+            $audit.armed = $true
+          } catch {
+            $audit.error = "$_"
+          }
+          $audit | ConvertTo-Json | Set-Content (Join-Path $state 'audit.json')
+          $before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $state 'before.json')
+          [ordered]@{ started = (Get-Date).ToUniversalTime().ToString('o') } |
+            ConvertTo-Json | Set-Content (Join-Path $state 'audit-start.json')
+
+          if (-not $audit.armed) {
+            Write-Host "::error::auditing could not be armed on this runner: $($audit.error)"
+            throw "auditing could not be armed: $($audit.error)"
+          }
+          Write-Host 'auditing armed: a successful read of the decoy will appear as Security event 4663'
+          "decoy=$decoy"
+          "appData=$appData"
+          "decoyHash=$($before.decoyHash)"
+
+      - name: Run the installed app
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $exe = Join-Path $env:INSTALL_DIR 'openote.exe'
+          $out = Join-Path $state 'stdout.txt'
+          $err = Join-Path $state 'stderr.txt'
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) `
+            -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 30
+          $exited = $p.HasExited
+          $code = if ($exited) { $p.ExitCode } else { $null }
+          if (-not $exited) { Stop-Process -Id $p.Id -Force; Start-Sleep -Seconds 2 }
+          "exitedEarly=$exited exitCode=$code"
+          [ordered]@{ exitedEarly = $exited; exitCode = $code } |
+            ConvertTo-Json | Set-Content (Join-Path $state 'process.json')
+
+      - name: Check what happened
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $before = Get-Content (Join-Path $state 'before.json') -Raw | ConvertFrom-Json
+          $process = Get-Content (Join-Path $state 'process.json') -Raw | ConvertFrom-Json
+          $decoy = $before.decoy
+          $appData = $before.appData
+          $decoyFile = Join-Path $decoy 'workspace.json'
+          $appDataRegistry = Join-Path $appData 'workspace.json'
+
+          $appDataCreated = Test-Path $appDataRegistry
+          $decoyHashAfter = if (Test-Path $decoyFile) { (Get-FileHash $decoyFile -Algorithm SHA256).Hash } else { 'MISSING' }
+          $decoyFilesAfter = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
+
+          $lines = @(
+            "app-data workspace created: $appDataCreated ($appDataRegistry)",
+            "decoy hash before:          $($before.decoyHash)",
+            "decoy hash after:           $decoyHashAfter",
+            "decoy files before/after:   $($before.decoyFiles.Count)/$($decoyFilesAfter.Count)",
+            "app stayed running for 30s: $(-not $process.exitedEarly)"
+          )
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Set-Content (Join-Path $state 'evidence.txt')
+
+          $problems = @()
+          if (-not $appDataCreated) { $problems += "the app did not create its own workspace at $appDataRegistry" }
+          if ($process.exitedEarly) { $problems += "the app exited on its own before 30 s (exit code $($process.exitCode))" }
+          if ($decoyHashAfter -ne $before.decoyHash) { $problems += 'the decoy workspace.json CHANGED' }
+          if ($decoyFilesAfter.Count -ne $before.decoyFiles.Count) { $problems += 'the decoy folder gained or lost files' }
+          if ($problems.Count -gt 0) {
+            $problems | ForEach-Object { Write-Host "::error::$_" }
+            throw ($problems -join '; ')
+          }
+
+      - name: Read the audit trail
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $before = Get-Content (Join-Path $state 'before.json') -Raw | ConvertFrom-Json
+          $audit = Get-Content (Join-Path $state 'audit.json') -Raw | ConvertFrom-Json
+          $start = [datetime]::Parse((Get-Content (Join-Path $state 'audit-start.json') -Raw |
+            ConvertFrom-Json).started).ToUniversalTime()
+          $decoy = $before.decoy
+
+          if (-not $audit.armed) {
+            Write-Host "::error::no read audit was possible on this runner: $($audit.error)"
+            throw "auditing could not be armed: $($audit.error)"
+          }
+
+          $events = @()
+          try {
+            $events = Get-WinEvent -FilterHashtable @{
+              LogName = 'Security'; Id = 4663; StartTime = $start
+            } -ErrorAction Stop
+          } catch {
+            Write-Host "no 4663 events in the Security log since $start ($_)"
+          }
+
+          $hits = @()
+          foreach ($e in $events) {
+            $xml = [xml]$e.ToXml()
+            $data = @{}
+            foreach ($d in $xml.Event.EventData.Data) { $data[$d.Name] = $d.'#text' }
+            $objectName = $data['ObjectName']
+            if ($objectName -and ($objectName -like "*$decoy*")) {
+              $hits += [pscustomobject]@{
+                time    = $e.TimeCreated.ToUniversalTime().ToString('o')
+                object  = $objectName
+                process = $data['ProcessName']
+                user    = $data['SubjectUserName']
+                access  = $data['AccessMask']
+              }
+            }
+          }
+
+          Write-Host "4663 events examined: $($events.Count)"
+          Write-Host "4663 events naming the decoy: $($hits.Count)"
+          $hits | Format-Table -AutoSize | Out-String | Write-Host
+          $hits | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $state 'reads.json')
+
+          $mine = @($hits | Where-Object { $_.process -and ($_.process -like '*openote*') })
+          $others = @($hits | Where-Object { -not ($_.process -and ($_.process -like '*openote*')) })
+          if ($others.Count -gt 0) {
+            $who = ($others | ForEach-Object { $_.process } | Sort-Object -Unique) -join ', '
+            Write-Host "note: $($others.Count) read(s) of the decoy by other software on the runner: $who"
+          }
+          if ($mine.Count -gt 0) {
+            Write-Host "::error::the PUBLISHED BUILD read the legacy Documents workspace: $($mine.Count) read(s)"
+            throw "openote.exe from the published installer read the decoy $($mine.Count) time(s)"
+          }
+          if ($hits.Count -eq 0) {
+            Write-Host 'PASS: nothing on this runner read the Documents workspace, the published build included.'
+          } else {
+            Write-Host "PASS: the published build did not read the Documents workspace ($($others.Count) read(s) by the runner's own software, named above)."
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-audit-evidence
+          path: ${{ github.workspace }}/published-audit
+          retention-days: 14
