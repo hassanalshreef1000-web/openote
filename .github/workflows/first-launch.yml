@@ -95,6 +95,41 @@ jobs:
             appDataExists = (Test-Path $appData)
             disableLastAccess = $disable
           }
+          # **Arm object-access auditing on the decoy, so a READ is visible.**
+          # A successful read of a file with a read-audit SACL produces Security
+          # event 4663 naming the object and the process. Without this, "the
+          # decoy was not modified" says nothing about whether it was opened.
+          $audit = [ordered]@{ armed = $false; error = $null }
+          try {
+            # The subcategory by GUID as well as by name: the name is localised
+            # on a non-English runner, the GUID is not.
+            $out = & auditpol /set /subcategory:"{0CCE921D-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $out = & auditpol /set /subcategory:"File System" /success:enable /failure:enable 2>&1
+              if ($LASTEXITCODE -ne 0) { throw "auditpol refused: $($out -join ' ')" }
+            }
+            $acl = Get-Acl -Path $decoyFile.FullName -Audit
+            $acl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
+              'Everyone', 'ReadData,ReadAttributes,ReadExtendedAttributes,ReadPermissions',
+              'None', 'Success')))
+            Set-Acl -Path $decoyFile.FullName -AclObject $acl
+            $dacl = Get-Acl -Path $decoy -Audit
+            $dacl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
+              'Everyone', 'ListDirectory,ReadData,ReadAttributes', 'None', 'Success')))
+            Set-Acl -Path $decoy -AclObject $dacl
+            $audit.armed = $true
+          } catch {
+            $audit.error = "$_"
+          }
+          $audit | ConvertTo-Json | Set-Content (Join-Path $state 'audit.json')
+          if (-not $audit.armed) {
+            Write-Host "::error::auditing could not be armed on this runner: $($audit.error)"
+          } else {
+            Write-Host 'auditing armed: a successful read of the decoy will appear as Security event 4663'
+          }
+          [ordered]@{ started = (Get-Date).ToUniversalTime().ToString('o') } |
+            ConvertTo-Json | Set-Content (Join-Path $state 'audit-start.json')
+
           $before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $state 'before.json')
 
           "decoy=$decoy"
@@ -194,6 +229,77 @@ jobs:
             throw ($problems -join '; ')
           }
           Write-Host 'PASS: the app used and created its own app-data workspace and left the Documents workspace alone.'
+
+      # **The read, as the Security log saw it.** Zero 4663 entries for the
+      # decoy is the assertion Moaz asked for; a refused audit is reported as a
+      # failure with the exact error rather than quietly skipped.
+      - name: Read the audit trail
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:GITHUB_WORKSPACE 'first-launch-state'
+          $before = Get-Content (Join-Path $state 'before.json') -Raw | ConvertFrom-Json
+          $audit = Get-Content (Join-Path $state 'audit.json') -Raw | ConvertFrom-Json
+          $start = [datetime]::Parse((Get-Content (Join-Path $state 'audit-start.json') -Raw |
+            ConvertFrom-Json).started).ToUniversalTime()
+          $decoy = $before.decoy
+
+          if (-not $audit.armed) {
+            Write-Host "::error::no read audit was possible on this runner, so this job proves nothing about reads: $($audit.error)"
+            throw "auditing could not be armed: $($audit.error)"
+          }
+
+          $events = @()
+          try {
+            $events = Get-WinEvent -FilterHashtable @{
+              LogName = 'Security'; Id = 4663; StartTime = $start
+            } -ErrorAction Stop
+          } catch {
+            Write-Host "no 4663 events in the Security log since $start ($_)"
+          }
+
+          $hits = @()
+          foreach ($e in $events) {
+            $xml = [xml]$e.ToXml()
+            $data = @{}
+            foreach ($d in $xml.Event.EventData.Data) { $data[$d.Name] = $d.'#text' }
+            $objectName = $data['ObjectName']
+            if ($objectName -and ($objectName -like "*$decoy*")) {
+              $hits += [pscustomobject]@{
+                time    = $e.TimeCreated.ToUniversalTime().ToString('o')
+                object  = $objectName
+                process = $data['ProcessName']
+                user    = $data['SubjectUserName']
+                access  = $data['AccessMask']
+              }
+            }
+          }
+
+          Write-Host "4663 events examined: $($events.Count)"
+          Write-Host "4663 events naming the decoy: $($hits.Count)"
+          $hits | Format-Table -AutoSize | Out-String | Write-Host
+          $hits | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $state 'reads.json')
+
+          # **Attributed to a process, because the runner has its own readers.**
+          # Defender, the search indexer and the cloud clients on this image can
+          # open a file in Documents without Openote being involved. What the
+          # assertion is about is the BUILD reading it, so hits are split by
+          # process and both numbers are printed: a run with no hits at all says
+          # so, and a run with hits from the runner's own software says who.
+          $mine = @($hits | Where-Object { $_.process -and ($_.process -like '*openote*') })
+          $others = @($hits | Where-Object { -not ($_.process -and ($_.process -like '*openote*')) })
+          if ($others.Count -gt 0) {
+            $who = ($others | ForEach-Object { $_.process } | Sort-Object -Unique) -join ', '
+            Write-Host "note: $($others.Count) read(s) of the decoy by other software on the runner: $who"
+          }
+          if ($mine.Count -gt 0) {
+            Write-Host "::error::the build READ the legacy Documents workspace: $($mine.Count) read(s)"
+            throw "openote.exe read the decoy $($mine.Count) time(s)"
+          }
+          if ($hits.Count -eq 0) {
+            Write-Host 'PASS: nothing on this runner read the Documents workspace, the build included.'
+          } else {
+            Write-Host "PASS: the build did not read the Documents workspace ($($others.Count) read(s) by the runner's own software, named above)."
+          }
 
       - uses: actions/upload-artifact@v4
         if: always()
