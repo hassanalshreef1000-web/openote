@@ -108,14 +108,19 @@ jobs:
               $out = & auditpol /set /subcategory:"File System" /success:enable /failure:enable 2>&1
               if ($LASTEXITCODE -ne 0) { throw "auditpol refused: $($out -join ' ')" }
             }
+            # **The three-argument constructor, not the five-argument one.**
+            # `FileSystemAuditRule(identity, rights, flags)` exists on every
+            # runtime; the form that also takes inheritance and propagation is
+            # not what PowerShell 7 binds to, and the first version of this
+            # step failed with "Cannot find an overload ... argument count: 4".
             $acl = Get-Acl -Path $decoyFile.FullName -Audit
             $acl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
               'Everyone', 'ReadData,ReadAttributes,ReadExtendedAttributes,ReadPermissions',
-              'None', 'Success')))
+              'Success')))
             Set-Acl -Path $decoyFile.FullName -AclObject $acl
             $dacl = Get-Acl -Path $decoy -Audit
             $dacl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
-              'Everyone', 'ListDirectory,ReadData,ReadAttributes', 'None', 'Success')))
+              'Everyone', 'ListDirectory,ReadData,ReadAttributes', 'Success')))
             Set-Acl -Path $decoy -AclObject $dacl
             $audit.armed = $true
           } catch {
