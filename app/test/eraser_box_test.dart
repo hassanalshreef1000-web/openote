@@ -85,7 +85,6 @@ void main() {
     // Two strokes in one block. The block's box covers the first one only, the
     // way a document written by a build that refit the box from a single pass
     // of fragments stores it.
-    const bandY = 73.0;
     Stroke vertical(double x) => Stroke(
           tool: 'pen',
           colorHex: '#211F1B',
