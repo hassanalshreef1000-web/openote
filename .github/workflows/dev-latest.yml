@@ -36,6 +36,14 @@ permissions:
   contents: write
   actions: read
 
+# **One publisher at a time.** Two runs of this at once would delete and upload
+# the same two asset names, and a half-replaced release is worse than one that
+# is briefly a build behind. Queue them instead of cancelling: the newer commit
+# is the one that should end up published.
+concurrency:
+  group: dev-latest-publish
+  cancel-in-progress: false
+
 env:
   TAG: dev-latest
   WIN_ASSET: Openote-Setup-Windows.exe
