@@ -1,0 +1,190 @@
+name: First launch on Windows
+
+# **What Moaz asked for, as a job rather than an argument.**
+#
+# The dev build must not open a workspace it did not create. A unit test proves
+# the resolver's decision (app/test/workspace_dir_test.dart); this runs the real
+# executable, built here, with a decoy workspace in Documents\Openote and none
+# in its own app-data folder — the state a machine is in when somebody installs
+# the dev build beside a normal Openote — and then reports what the filesystem
+# says afterwards.
+#
+# What it proves: the app created and used its own app-data workspace, and the
+# decoy was neither written to nor added to.
+# What it does NOT prove: that the decoy was never READ. A read leaves no trace
+# this runner can see without a filter driver, and Windows can be configured not
+# to maintain last-access times at all. So the decoy's last-access time is
+# recorded before and after and printed: when NTFS does maintain it, a read
+# shows up there, and when it does not, the log says so rather than implying
+# something it did not check.
+on:
+  push:
+    branches: ['patched-build-dev']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-launch:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust/onote_core
+            rust/onote_text
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          cache: true
+
+      - run: flutter --version
+      - run: flutter pub get
+
+      - name: Drop the PDFium WASM module (desktop cannot run it)
+        run: dart run pdfrx:remove_wasm_modules
+
+      - name: Drop other packages' web-only assets
+        run: dart run tool/strip_web_assets.dart
+
+      - name: Build (Windows)
+        run: dart run tool/build_desktop.dart windows --release
+
+      # **The decoy is a workspace the app must refuse.** It is written where a
+      # normal Openote installation keeps its notes, and the app's own folder is
+      # emptied so the only thing on this machine is the decoy.
+      - name: Set up the decoy and empty the app-data workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $docs = [Environment]::GetFolderPath('MyDocuments')
+          $decoy = Join-Path $docs 'Openote'
+          $appData = Join-Path $env:APPDATA 'org.openote\openote-dev\Openote'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'first-launch-state'
+          New-Item -ItemType Directory -Force -Path $state | Out-Null
+
+          if (Test-Path $appData) { Remove-Item -Recurse -Force $appData }
+          New-Item -ItemType Directory -Force -Path $decoy | Out-Null
+          # A registry the app would accept if it ever looked at it: format 2 is
+          # the current one, and the notebook list is empty so adopting it would
+          # show up as a default notebook created in Documents.
+          Set-Content -Path (Join-Path $decoy 'workspace.json') -NoNewline `
+            -Value '{"format":2,"notebooks":[]}'
+
+          $decoyFile = Get-Item (Join-Path $decoy 'workspace.json')
+          $before = [ordered]@{
+            decoy        = $decoy
+            appData      = $appData
+            decoyHash    = (Get-FileHash $decoyFile.FullName -Algorithm SHA256).Hash
+            decoyAccess  = $decoyFile.LastAccessTimeUtc.ToString('o')
+            decoyWrite   = $decoyFile.LastWriteTimeUtc.ToString('o')
+            decoyFiles   = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
+            appDataExists = (Test-Path $appData)
+          }
+          $before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $state 'before.json')
+
+          "decoy=$decoy"
+          "appData=$appData"
+          "decoyHash=$($before.decoyHash)"
+          "decoyLastAccess=$($before.decoyAccess)"
+          "appDataExistsBefore=$($before.appDataExists)"
+          fsutil behavior query disablelastaccess
+
+      # **The launch itself.** A GUI app on a runner has no visible desktop, so
+      # this starts it, gives it long enough to open a workspace and write its
+      # registry, and then ends it. If it will not stay running at all, that is
+      # said plainly by the next step rather than hidden.
+      - name: Run the built app
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:GITHUB_WORKSPACE 'app\build\windows\x64\runner\Release\openote.exe'
+          if (-not (Test-Path $exe)) { throw "no executable at $exe" }
+          $state = Join-Path $env:GITHUB_WORKSPACE 'first-launch-state'
+          $out = Join-Path $state 'stdout.txt'
+          $err = Join-Path $state 'stderr.txt'
+
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) `
+            -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 30
+          $exited = $p.HasExited
+          $code = if ($exited) { $p.ExitCode } else { $null }
+          if (-not $exited) { Stop-Process -Id $p.Id -Force; Start-Sleep -Seconds 2 }
+          [ordered]@{ exitedEarly = $exited; exitCode = $code; pid = $p.Id } |
+            ConvertTo-Json | Set-Content (Join-Path $state 'process.json')
+          "exitedEarly=$exited exitCode=$code"
+          if (Test-Path $out) { '--- stdout'; Get-Content $out -Tail 40 }
+          if (Test-Path $err) { '--- stderr'; Get-Content $err -Tail 40 }
+
+      # **The evidence, and the verdict.** Everything printed here is what the
+      # job actually observed; the throw at the end is the assertion.
+      - name: Check what happened
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'first-launch-state'
+          $before = Get-Content (Join-Path $state 'before.json') -Raw | ConvertFrom-Json
+          $process = Get-Content (Join-Path $state 'process.json') -Raw | ConvertFrom-Json
+          $decoy = $before.decoy
+          $appData = $before.appData
+          $decoyFile = Join-Path $decoy 'workspace.json'
+
+          $appDataRegistry = Join-Path $appData 'workspace.json'
+          $appDataCreated = Test-Path $appDataRegistry
+          $decoyHashAfter = if (Test-Path $decoyFile) { (Get-FileHash $decoyFile -Algorithm SHA256).Hash } else { 'MISSING' }
+          $decoyAccessAfter = if (Test-Path $decoyFile) { (Get-Item $decoyFile).LastAccessTimeUtc.ToString('o') } else { 'MISSING' }
+          $decoyFilesAfter = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
+          $appDataFiles = if (Test-Path $appData) { @(Get-ChildItem -Recurse -File $appData | ForEach-Object { $_.FullName }) } else { @() }
+
+          $lines = @(
+            "app-data workspace created:      $appDataCreated ($appDataRegistry)",
+            "app-data files afterwards:       $($appDataFiles.Count)",
+            "decoy hash before:               $($before.decoyHash)",
+            "decoy hash after:                $decoyHashAfter",
+            "decoy last access before:        $($before.decoyAccess)",
+            "decoy last access after:         $decoyAccessAfter",
+            "decoy files before/after:        $($before.decoyFiles.Count)/$($decoyFilesAfter.Count)",
+            "app stayed running for 30s:      $(-not $process.exitedEarly) (exit code $($process.exitCode))"
+          )
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Set-Content (Join-Path $state 'evidence.txt')
+
+          $problems = @()
+          if (-not $appDataCreated) {
+            $problems += "the app did not create its own workspace at $appDataRegistry"
+          }
+          if ($process.exitedEarly) {
+            $problems += ("the app exited on its own after less than 30 s (exit code " +
+              "$($process.exitCode)); a GUI app that will not stay running cannot be " +
+              "checked this way, so this job proves nothing yet — see stdout/stderr above")
+          }
+          if ($decoyHashAfter -ne $before.decoyHash) {
+            $problems += 'the decoy workspace.json CHANGED — the app wrote into a workspace it did not create'
+          }
+          if ($decoyFilesAfter.Count -ne $before.decoyFiles.Count) {
+            $problems += 'the decoy folder gained or lost files — the app used it'
+          }
+          if ($decoyAccessAfter -ne $before.decoyAccess) {
+            Write-Host '::warning::the decoy''s last-access time moved: the app may have READ it. The decision not to adopt it is proved by app/test/workspace_dir_test.dart; this is the read.'
+          } elseif ($before.decoyAccess -eq '1601-01-01T00:00:00.0000000Z') {
+            Write-Host 'note: last-access times are not maintained on this volume, so this run says nothing about reads.'
+          }
+
+          if ($problems.Count -gt 0) {
+            $problems | ForEach-Object { Write-Host "::error::$_" }
+            throw ($problems -join '; ')
+          }
+          Write-Host 'PASS: the app used and created its own app-data workspace and left the Documents workspace alone.'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-launch-evidence
+          path: ${{ github.workspace }}/first-launch-state
+          retention-days: 14
