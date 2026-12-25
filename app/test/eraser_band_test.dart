@@ -4,6 +4,17 @@
 // *"there are parts he passes over with the eraser that do not get erased at
 // all"*, seen as ink left inside the swept band on a dense scribble.
 //
+// **The first version of this test swept the wrong line.** It pressed at screen
+// y = 73 and asserted the band around page y = 100, on the belief - carried in
+// a comment in eraser_durable_test.dart - that screen y = 73 is page y = 100.
+// It is not: this canvas starts at scale 1 and offset zero, so screen and page
+// coincide, and the durable test only passed because its stroke at page y = 100
+// sits 27 units from a sweep at y = 73 while the eraser's reach is 32. The
+// failing run then reported 142 survivors that were all outside the band the
+// sweep actually covered. Read the coordinates, not just the assertion: the
+// survivors were the edge of a disc at the press point, 73 + 32 = 105.0 at
+// x = 40 and 73 + sqrt(32^2 - 16^2) = 100.7 at x = 56.
+//
 // Two things can produce that, and they look identical on screen:
 //
 //  1. the cut geometry leaves points inside the capsule, or
@@ -72,6 +83,21 @@ void main() {
           if (b.type == BlockType.ink) ...pointsOf(b.content),
       ];
 
+  /// The scribble the band tests share: twelve strokes running up and down
+  /// through the line the sweep follows, so every one of them is crossed.
+  List<Stroke> scribble() => [
+        for (var i = 0; i < 12; i++)
+          Stroke(
+            tool: 'pen',
+            colorHex: '#211F1B',
+            size: 4,
+            x: List<double>.filled(21, 40.0 + i * 16),
+            y: [for (var k = 0; k <= 20; k++) 40.0 + k * 3.5],
+            p: List<double>.filled(21, 0.5),
+            t: [for (var k = 0; k <= 20; k++) k * 8],
+          ),
+      ];
+
   testWidgets('a fast sweep leaves no ink inside the band it passed over',
       (t) async {
     if (!haveSqlite) return markTestSkipped('sqlite unavailable');
@@ -90,7 +116,9 @@ void main() {
     // down through the band at y = 100, four page units apart, all in one ink
     // block — the shape the report describes and the shape that leaves
     // fragments at every crossing.
-    const bandY = 100.0;
+    // The line the sweep actually runs along, in page units. Screen and page
+    // are the same coordinate space here, so this is the gesture's own y.
+    const bandY = 73.0;
     final strokes = <Stroke>[
       for (var i = 0; i < 12; i++)
         Stroke(
@@ -98,14 +126,14 @@ void main() {
           colorHex: '#211F1B',
           size: 4,
           x: List<double>.filled(21, 40.0 + i * 16),
-          y: [for (var k = 0; k <= 20; k++) 60.0 + k * 4],
+          y: [for (var k = 0; k <= 20; k++) 40.0 + k * 3.5],
           p: List<double>.filled(21, 0.5),
           t: [for (var k = 0; k <= 20; k++) k * 8],
         ),
     ];
     await t.runAsync(() async {
       app.addBlock(
-        Block(type: BlockType.ink, x: 40, y: 60, w: 200, h: 80, content: {
+        Block(type: BlockType.ink, x: 40, y: 40, w: 200, h: 70, content: {
           kStrokesKey: [for (final s in strokes) s.toJson()],
         }),
         recordUndo: false,
@@ -131,16 +159,19 @@ void main() {
     await t.pump();
     expect(inkOnPage(), isNotEmpty, reason: 'the scribble is on the page');
 
-    // **The sweep is fast on purpose: two samples, 200 units apart.** At the
-    // fit scale this canvas uses, page y = 100 is screen y = 73, and the drag
-    // runs the length of the scribble. One press, one move, one lift — the
-    // sample spacing a fast hand produces, which is what the chord stepping in
-    // `EraserService._chord` exists for.
+    // **A fast sweep, at the sample spacing a fast hand actually produces.**
+    // 40 page units between samples is the top of the 20-40 the eraser's own
+    // comments describe. It has to stay under six radii: `_eraseAt` treats a
+    // longer gap as a fresh contact and sweeps nothing between the samples, so
+    // a single 200-unit move tests that guard rather than the cut. The guard
+    // is recorded in the round notes as a separate question.
     final g = await t.startGesture(const Offset(40, 73),
         kind: PointerDeviceKind.mouse);
     await t.pump();
-    await g.moveTo(const Offset(240, 73));
-    await t.pump();
+    for (var x = 80.0; x <= 240; x += 40) {
+      await g.moveTo(Offset(x, 73));
+      await t.pump();
+    }
     await g.up();
     await t.pump();
     await t.pump();
@@ -193,6 +224,84 @@ void main() {
             '${drawnInside.length} point(s) inside the band, e.g. '
             '${drawnInside.take(5).toList()}: a stroke cache that the cut did '
             'not invalidate');
+
+    app.cancelPendingSave();
+  });
+
+  // **The same band, swept by ONE long move with the pen still down.**
+  //
+  // `_eraseAt` throws the sweep away when the gap from the previous sample is
+  // longer than six radii - 180 page units at eraser size 30 - and treats that
+  // sample as a fresh contact, so a fast drag erases its two ends and nothing
+  // in between. Nothing else needs the distance check: `_eraseFrom` is reset to
+  // null on every pointer down, so a pen that leaves the page and comes back
+  // cannot be mistaken for a sweep.
+  //
+  // This is the reported shape - *"there are parts he passes over with the
+  // eraser that do not get erased at all"* - on a 700-page PDF at zoom, where
+  // the same screen-space sample gap is a much larger gap in page units. The
+  // eraser's radius is in page units with no zoom conversion anywhere, so the
+  // guard tightens as the page is magnified.
+  testWidgets('one long move with the pen down erases the ink between its ends',
+      (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+
+    late String page;
+    await t.runAsync(() async {
+      repo = await Repository.openAt(tmp);
+      final nb = await repo.createNotebook('Ink');
+      app = AppState(repo)..notebookId = nb.id;
+      app.reloadNodes();
+      page = app.nodes.firstWhere((n) => n.kind == NodeKind.page).id;
+      await app.selectPage(page);
+    });
+
+    const bandY = 73.0;
+    final strokes = scribble();
+    await t.runAsync(() async {
+      app.addBlock(
+        Block(type: BlockType.ink, x: 40, y: 40, w: 200, h: 70, content: {
+          kStrokesKey: [for (final s in strokes) s.toJson()],
+        }),
+        recordUndo: false,
+      );
+      await app.flushSave();
+    });
+
+    await t.pumpWidget(testApp(Scaffold(
+      body: SizedBox(
+        width: 800,
+        height: 600,
+        child: ListenableBuilder(
+          listenable: app,
+          builder: (_, __) => PageCanvas(state: app),
+        ),
+      ),
+    )));
+    await t.pump();
+    await t.pump();
+
+    app.setTool(Tool.eraser);
+    app.setEraserSize(30);
+    await t.pump();
+
+    // 200 page units in one sample: the pen never left the page.
+    final g = await t.startGesture(const Offset(40, 73),
+        kind: PointerDeviceKind.mouse);
+    await t.pump();
+    await g.moveTo(const Offset(240, 73));
+    await t.pump();
+    await g.up();
+    await t.pump();
+    await t.pump();
+
+    const reach = 30.0 + 2.0;
+    final inside =
+        inkOnPage().where((p) => (p.dy - bandY).abs() < reach - 1.0).toList();
+    expect(inside, isEmpty,
+        reason: 'the pen never left the page between these two samples, so the '
+            'whole band between them is ink the eraser passed over: '
+            '${inside.length} point(s) left, e.g. ${inside.take(5).toList()}');
 
     app.cancelPendingSave();
   });
