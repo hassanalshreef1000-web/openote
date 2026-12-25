@@ -79,10 +79,25 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
 
-          android=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="Android patched build")] | sort_by(.created_at) | last | select(.conclusion=="success") | .id // empty')
-          windows=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="Windows patched build")] | sort_by(.created_at) | last | select(.conclusion=="success") | .id // empty')
-          if [ -z "$android" ] || [ -z "$windows" ]; then
-            echo "::error::no successful patched build for this commit (android=$android windows=$windows) — publishing nothing"
+          # **The builds finish after CI does, so wait for them.** CI completing
+          # is what starts this job, and the two patched builds run beside it;
+          # asking immediately would find them still running and skip a commit
+          # that is about to be perfectly publishable.
+          for attempt in $(seq 1 60); do
+            runs=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+              "$API/actions/runs?head_sha=$SHA&per_page=50")
+            android=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="Android patched build")] | sort_by(.created_at) | last | .id // empty')
+            windows=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="Windows patched build")] | sort_by(.created_at) | last | .id // empty')
+            astate=$(echo "$runs" | jq -r --arg id "$android" '[.workflow_runs[] | select(.id|tostring==$id)][0] | "\(.status)/\(.conclusion // "-")"')
+            wstate=$(echo "$runs" | jq -r --arg id "$windows" '[.workflow_runs[] | select(.id|tostring==$id)][0] | "\(.status)/\(.conclusion // "-")"')
+            echo "attempt $attempt: android=$astate windows=$wstate"
+            case "$astate" in completed/*) a_done=1;; *) a_done=0;; esac
+            case "$wstate" in completed/*) w_done=1;; *) w_done=0;; esac
+            if [ "$a_done" = 1 ] && [ "$w_done" = 1 ]; then break; fi
+            sleep 20
+          done
+          if [ "${astate:-}" != "completed/success" ] || [ "${wstate:-}" != "completed/success" ]; then
+            echo "::error::the patched builds for this commit did not both succeed (android=$astate windows=$wstate) — publishing nothing"
             echo "published=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "android_run=$android" >> "$GITHUB_OUTPUT"
