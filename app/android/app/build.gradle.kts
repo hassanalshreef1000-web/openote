@@ -23,6 +23,36 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // **64-bit ARM only.** `--target-platform android-arm64` decides how the
+        // Dart is compiled; it does not touch the PREBUILT libraries the
+        // plugins bring, so a "arm64" APK was still 40 MB of x86_64 and
+        // armeabi-v7a copies of pdfium, sqlite and mpv that no phone in this
+        // household would ever load. Every Android phone in use is arm64.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // **No libmpv.** Video is greyed out on Android because media_kit's
+            // engine is desktop libraries (`platformCanLoadEngine` is false
+            // there), so nothing ever opens this file: it was 12 MB of the
+            // APK. If video is ever turned on for Android, this line goes.
+            //
+            // **And no other ABIs.** `ndk.abiFilters` above filters the
+            // libraries the build itself produces; the plugins ship their
+            // libraries inside AARs, and those arrived in the package anyway
+            // (8 MB of x86_64 and 5.6 MB of armeabi-v7a in a build that had
+            // already asked for arm64 only). Excluding them here is what
+            // actually takes them out of the APK.
+            excludes += setOf(
+                "**/libmpv.so",
+                "lib/x86_64/**",
+                "lib/armeabi-v7a/**",
+            )
+        }
     }
 
     buildTypes {

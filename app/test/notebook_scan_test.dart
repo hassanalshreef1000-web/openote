@@ -104,6 +104,28 @@ void main() {
     test('a folder that is not there is nothing, not an error', () async {
       expect(await findNotebooksUnder(p.join(root.path, 'missing')), isEmpty);
     });
+
+    test('what Syncthing leaves behind is not a notebook', () async {
+      // In the folder being searched: its marker folder, its version archive,
+      // and a temp file from an interrupted copy.
+      Directory(p.join(root.path, '.stfolder')).createSync();
+      File(p.join(root.path, '.stfolder', 'syncthing-folder.txt'))
+          .writeAsStringSync('x');
+      notebook('.stversions/Physics.onotebook');
+      File(p.join(root.path, '~syncthing~Physics.onote.tmp'))
+          .writeAsStringSync('half');
+      // In a real notebook, where the marker folder goes and where Syncthing
+      // puts a temp file while it is writing this device's log.
+      notebook('Physics.onotebook');
+      Directory(p.join(root.path, 'Physics.onotebook', '.stfolder')).createSync();
+      File(p.join(
+              root.path, 'Physics.onotebook', 'ops', '~syncthing~devA.oplog.tmp'))
+          .writeAsStringSync('half');
+      final r = await findNotebooksUnder(root.path);
+      expect(r.map((n) => n.name), ['Physics'],
+          reason: 'the archive is not searched, and the marker inside a real '
+              'notebook does not stop it being found');
+    });
   });
 
   group('through the phone folder picker', () {
@@ -127,6 +149,16 @@ void main() {
       notebook('Openote/Honours.onotebook');
       final r = await findNotebooksInFolder(_Dir(root));
       expect(r.single.name, 'Honours');
+    });
+
+    test('and the same leftovers are skipped through the picker', () async {
+      notebook('.stversions/Physics.onotebook');
+      Directory(p.join(root.path, '.stfolder')).createSync();
+      notebook('Maths.onotebook');
+      File(p.join(root.path, 'Maths.onotebook', 'ops', '~syncthing~devA.oplog.tmp'))
+          .writeAsStringSync('half');
+      final r = await findNotebooksInFolder(_Dir(root));
+      expect(r.map((n) => n.name), ['Maths']);
     });
 
     test('it stops after the listing budget', () async {

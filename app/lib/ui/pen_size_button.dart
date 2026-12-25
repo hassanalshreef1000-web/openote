@@ -27,10 +27,22 @@ class PenSizeButton extends StatelessWidget {
     required this.app,
     required this.sizes,
     required this.label,
-    required this.onExact,
+    this.onExact,
+    this.value,
+    this.onPicked,
   });
 
   final AppState app;
+
+  /// What the button is showing and setting. Null means the pen's own size,
+  /// which is what every caller before the eraser wanted; the eraser passes its
+  /// own page-unit size so the same control can drive either.
+  final double? value;
+
+  /// Where a picked size goes. Null writes [AppState.penSize], the pen's.
+  final void Function(double)? onPicked;
+
+  double get _value => value ?? app.penSize;
 
   /// The presets, in order. Passed in rather than imported so the one list in
   /// `command_bar.dart` stays the only one.
@@ -40,7 +52,9 @@ class PenSizeButton extends StatelessWidget {
   final String Function(double) label;
 
   /// Opens the exact-size slider. Also passed in, for the same reason.
-  final Future<void> Function(BuildContext) onExact;
+  /// Null means this tool has no slider: the menu then holds the presets only,
+  /// rather than offering a row that would open the PEN's slider.
+  final Future<void> Function(BuildContext)? onExact;
 
   /// A dot of diameter [v], clamped so the thinnest is still visible.
   Widget _dot(BuildContext context, double v, {required bool on}) {
@@ -79,27 +93,34 @@ class PenSizeButton extends StatelessWidget {
             value: v,
             height: 36,
             child: Row(children: [
-              _dot(context, v, on: app.penSize == v),
+              _dot(context, v, on: _value == v),
               const SizedBox(width: 8),
               Text(label(v), style: const TextStyle(fontSize: 13)),
             ]),
           ),
-        const PopupMenuDivider(),
-        PopupMenuItem<double>(
-          value: _kExact,
-          height: 36,
-          child: Row(children: [
-            const SizedBox(width: 4),
-            Icon(Icons.tune, size: 16, color: context.surfaces.textSecondary),
-            const SizedBox(width: 12),
-            Text(l.barPenSizeExact, style: const TextStyle(fontSize: 13)),
-          ]),
-        ),
+        if (onExact != null) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem<double>(
+            value: _kExact,
+            height: 36,
+            child: Row(children: [
+              const SizedBox(width: 4),
+              Icon(Icons.tune, size: 16, color: context.surfaces.textSecondary),
+              const SizedBox(width: 12),
+              Text(l.barPenSizeExact, style: const TextStyle(fontSize: 13)),
+            ]),
+          ),
+        ],
       ],
     );
     if (picked == null) return;
     if (picked == _kExact) {
-      if (context.mounted) await onExact(context);
+      if (context.mounted) await onExact!(context);
+      return;
+    }
+    final set = onPicked;
+    if (set != null) {
+      set(picked);
       return;
     }
     app.penSize = picked;
@@ -115,9 +136,9 @@ class PenSizeButton extends StatelessWidget {
       glyph: SizedBox(
           width: 20,
           height: 20,
-          child: FittedBox(child: _dot(context, app.penSize, on: false))),
+          child: FittedBox(child: _dot(context, _value, on: false))),
       label: l.drawSize,
-      tooltip: l.barPenSize(label(app.penSize)),
+      tooltip: l.barPenSize(label(_value)),
       dropdown: true,
       onPressed: () => _open(context),
     );

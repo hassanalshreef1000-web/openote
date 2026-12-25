@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, visibleForTesting;
 import 'package:perfect_freehand/perfect_freehand.dart';
 
+import '../core/perf_probe.dart';
 import '../model/models.dart';
 
 Color colorFromHex(String hex) =>
@@ -101,6 +102,14 @@ class InkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // **The instrumented build's two numbers.** One painter is one layer, and
+    // the canvas builds two of them: one for the committed strokes (`wet` is
+    // null there) and one for the stroke under the pen. Timing each whole
+    // paint says which of the two the frame is waiting on — see
+    // `core/perf_probe.dart`, and note this costs a null check in a normal
+    // build and nothing else.
+    final committed = wet == null;
+    final sw = PerfProbe.mark(committed ? 'inkCommitted' : 'inkWet');
     for (final s in strokes) {
       _paintStroke(canvas, s, cache: true);
     }
@@ -114,18 +123,19 @@ class InkPainter extends CustomPainter {
       canvas.restore();
     }
     // The wet stroke grows every sample — never cache it.
-    if (wet != null) _paintStroke(canvas, wet!, cache: false);
+    if (wet != null) {
+      _paintStroke(canvas, wet!, cache: false);
+      // Diagnostic only: how old the newest point drawn in this frame is. A
+      // null check and a subtraction in a normal build. See [PerfProbe].
+      PerfProbe.drewSample();
+    }
+    PerfProbe.done(committed ? 'inkCommitted' : 'inkWet', sw);
   }
 
-  void _paintStroke(Canvas canvas, Stroke s,
-      {required bool cache, Offset shift = Offset.zero}) {
-    if (s.x.isEmpty) return;
-    Path? path = cache ? _outlines[s] : null;
-    if (path == null) {
-      path = _outlinePath(s);
-      if (path == null) return;
-      if (cache) _outlines[s] = path;
-    }
+  /// **The paint a stroke draws with.** One place, so the settled wet layer,
+  /// the live end and the committed layer cannot disagree about the colour,
+  /// the opacity or the blend mode of one stroke.
+  Paint paintForStroke(Stroke s, {Offset shift = Offset.zero}) {
     final base =
         s.colorHex == 'auto' ? autoFor(s, shift: shift) : colorFromHex(s.colorHex);
     final paint = Paint()
@@ -135,14 +145,31 @@ class InkPainter extends CustomPainter {
     if (s.tool == 'highlighter') {
       paint.blendMode = BlendMode.multiply;
     }
+    return paint;
+  }
+
+  void _paintStroke(Canvas canvas, Stroke s,
+      {required bool cache, Offset shift = Offset.zero}) {
+    if (s.x.isEmpty) return;
+    final paint = paintForStroke(s, shift: shift);
+    if (!cache) {
+      // **The live end only.** What has settled is drawn by its own layer
+      // ([WetSettledPainter]) and is not redrawn per sample; this layer pays
+      // for the tail and nothing else, whatever the stroke's length.
+      final tail = _wetTail(s, cacheFor(s));
+      if (tail != null) canvas.drawPath(tail, paint);
+      return;
+    }
+    final path = _outlines[s] ??= _outlineRange(s, 0, s.x.length);
+    if (path == null) return;
     canvas.drawPath(path, paint);
   }
 
-  /// Solve one stroke's variable-width outline into a fillable path.
-  Path? _outlinePath(Stroke s) {
+  /// Solve the outline of points `[from, to)` into a fillable path.
+  static Path? _outlineRange(Stroke s, int from, int to) {
     final hasPressure = s.p.isNotEmpty;
     final points = [
-      for (var i = 0; i < s.x.length; i++)
+      for (var i = from; i < to; i++)
         PointVector(s.x[i], s.y[i], hasPressure ? s.p[i] : 0.5),
     ];
     final outline = getStroke(
@@ -166,6 +193,65 @@ class InkPainter extends CustomPainter {
     return path..close();
   }
 
+  /// **The wet stroke, solved once instead of once per sample.**
+  ///
+  /// A stroke under the pen repaints on every stylus sample, and every one of
+  /// those repaints used to re-solve the outline of the WHOLE stroke: cost that
+  /// grows with the stroke, on the one path that has to keep up with the pen.
+  /// Reported as handwriting that lags on a long stroke on a busy page.
+  ///
+  /// The outline of the points behind the pen has stopped changing. `streamline`
+  /// moves each point by a shrinking fraction of the ones after it, so once
+  /// [_settleTail] points have arrived behind a point its outline is fixed to
+  /// within a rounding error. So the settled part is solved once, in [_chunk]
+  /// point pieces, and kept; only the last [_chunk] + [_settleTail] points are
+  /// solved per frame. A 400-point stroke costs one ~48-point solve per sample
+  /// instead of a 400-point one.
+  ///
+  /// Each piece is a closed outline with its own round caps, so neighbours
+  /// overlap by about a pen radius. That is invisible for opaque ink, and it is
+  /// why this runs only for it: a highlighter (multiply) or any stroke with an
+  /// opacity would darken at every seam, so those keep the whole-stroke solve.
+  static const int _chunk = 32;
+  static const int _settleTail = 16;
+
+  /// Keyed by the stroke object, like [_outlines]: the wet stroke is mutated in
+  /// place between repaints, so its identity is the whole of its state.
+  static final Expando<WetOutlineCache> _wetOutlines =
+      Expando<WetOutlineCache>('inkWetOutline');
+
+  static bool _chunkable(Stroke s) => s.tool != 'highlighter' && s.opacity >= 1.0;
+
+  /// The paths that draw [s] as it stands: the settled pieces, then the live
+  /// end. [c] carries what has already been solved between frames.
+  /// The live end of [s]: everything behind [WetOutlineCache.baked] is already
+  /// in [WetOutlineCache.settledPath] and must not be drawn twice.
+  static Path? _wetTail(Stroke s, WetOutlineCache c) {
+    final n = s.x.length;
+    if (!_chunkable(s) || c.settledPath == null) return _outlineRange(s, 0, n);
+    // Two points of overlap with the last settled piece, so the seam is inside
+    // ink rather than beside it: `streamline` restarts at a range's first
+    // point, and the overlap keeps that slightly less-smoothed start covered.
+    return _outlineRange(s, c.baked < 2 ? 0 : c.baked - 2, n);
+  }
+
+  /// Visible for tests: what a wet stroke draws, settled part first, with a
+  /// cache the caller keeps across calls (the app keeps one per stroke).
+  @visibleForTesting
+  static List<Path> debugWetPaths(Stroke s, WetOutlineCache cache) {
+    cache.bake(s);
+    final settled = cache.settledPath;
+    final tail = _wetTail(s, cache);
+    return [if (settled != null) settled, if (tail != null) tail];
+  }
+
+  /// The cache that belongs to [s], made on first ask.
+  ///
+  /// Public because the settled layer in `page_canvas.dart` draws from the same
+  /// cache the painter bakes into, and there can only be one of them.
+  static WetOutlineCache cacheFor(Stroke s) =>
+      _wetOutlines[s] ??= WetOutlineCache();
+
   @override
   bool shouldRepaint(covariant InkPainter old) =>
       old.wet != wet ||
@@ -178,4 +264,105 @@ class InkPainter extends CustomPainter {
       (strokes.isNotEmpty &&
           (!identical(old.strokes.first, strokes.first) ||
               !identical(old.strokes.last, strokes.last)));
+}
+
+/// What a wet stroke has already solved, carried between repaints.
+///
+/// One per stroke under the pen, held by [InkPainter]'s expando and dropped
+/// with the stroke. `baked` is how many leading points [settled] covers.
+@visibleForTesting
+class WetOutlineCache extends ChangeNotifier {
+  /// **The settled ink, as one path.**
+  ///
+  /// One path rather than a list of pieces, because of what draws it: the
+  /// settled part gets its own repaint boundary in `page_canvas.dart`, so a
+  /// pen sample no longer re-rasterises the whole scribble - it only asks this
+  /// layer to composite, and the layer is only invalidated when a piece
+  /// actually bakes. A full-page dense stroke therefore costs the same per
+  /// sample as a short one.
+  ///
+  /// The pieces still overlap by two points where they are solved (see
+  /// [_wetTail]), and `addPath` keeps that overlap: the union is one shape.
+  Path? settledPath;
+
+  /// How many leading points [settledPath] covers.
+  int baked = 0;
+
+  /// **Bake every piece that is now settled.**
+  ///
+  /// Called when a point arrives, never during paint: notifying listeners from
+  /// inside `paint` would ask for a repaint of a layer that is already being
+  /// painted. That is the one ordering rule this class has.
+  void bake(Stroke s) {
+    final n = s.x.length;
+    var changed = false;
+    if (baked > n) {
+      // The object was reused for a shorter stroke (an undo, a new line on the
+      // same buffer): nothing it holds can be trusted.
+      settledPath = null;
+      baked = 0;
+      changed = true;
+    }
+    if (InkPainter._chunkable(s)) {
+      final tailFrom = n - InkPainter._settleTail;
+      while (baked + InkPainter._chunk <= tailFrom) {
+        final piece = InkPainter._outlineRange(
+            s, baked < 2 ? 0 : baked - 2, baked + InkPainter._chunk);
+        if (piece != null) {
+          (settledPath ??= Path()).addPath(piece, Offset.zero);
+          changed = true;
+        }
+        baked += InkPainter._chunk;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+}
+
+/// **The settled part of the stroke under the pen, on its own layer.**
+///
+/// The wet layer used to draw the whole stroke on every sample: the pieces
+/// were solved once, which was the first fix, but they were still DRAWN once
+/// per sample - sixty filled antialiased paths on a page-long scribble, every
+/// hundredth of a second, each one re-rasterised. That is the lag a dense
+/// full-page stroke produces, and it is why the fix is a layer rather than a
+/// faster solve.
+///
+/// With the settled ink behind its own repaint boundary, Flutter composites it
+/// from cache until the next piece bakes, and the per-sample cost is the live
+/// end alone.
+class WetSettledPainter extends CustomPainter {
+  WetSettledPainter({
+    required this.stroke,
+    required this.cache,
+    required Color autoColor,
+    required List<Rect> documentRects,
+    required Color? overDocument,
+  })  : _ink = InkPainter(const <Stroke>[],
+            autoColor: autoColor,
+            documentRects: documentRects,
+            overDocument: overDocument),
+        super(repaint: cache);
+
+  /// The stroke being drawn, or null when nothing is under the pen.
+  final Stroke? stroke;
+
+  /// Its cache — the same object the wet layer bakes into.
+  final WetOutlineCache? cache;
+
+  /// Used only for the colour a stroke draws with, so this layer and the live
+  /// end cannot disagree about it.
+  final InkPainter _ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = stroke;
+    final path = cache?.settledPath;
+    if (s == null || path == null || s.x.isEmpty) return;
+    canvas.drawPath(path, _ink.paintForStroke(s));
+  }
+
+  @override
+  bool shouldRepaint(covariant WetSettledPainter old) =>
+      old.stroke != stroke || old.cache != cache;
 }

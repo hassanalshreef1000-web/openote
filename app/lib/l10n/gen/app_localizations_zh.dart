@@ -239,6 +239,9 @@ class LZh extends L {
   String get barToolLasso => '套索';
 
   @override
+  String get barToolHand => '抓手';
+
+  @override
   String get barToolPen => '钢笔 (P)';
 
   @override
@@ -294,6 +297,9 @@ class LZh extends L {
 
   @override
   String get commonOpen => '打开';
+
+  @override
+  String get commonRefresh => '刷新';
 
   @override
   String get commonSkip => '跳过';
@@ -1166,6 +1172,9 @@ class LZh extends L {
 
   @override
   String get penButtonNothing => '无';
+
+  @override
+  String get penButtonPan => '平移';
 
   @override
   String get penButtonSelect => '选择';
@@ -4430,6 +4439,78 @@ class LZh extends L {
   String get barMore => '更多';
 
   @override
+  String get barDockAsIsNow => '保持现状';
+
+  @override
+  String get barDockLeft => '左边缘';
+
+  @override
+  String get barDockRight => '右边缘';
+
+  @override
+  String get barDockMenu => '工具栏位置';
+
+  @override
+  String get settingsBarDock => '工具栏位置';
+
+  @override
+  String get settingsBarDockHint => '保持现状，位于页面上方；或沿某一边竖排。放在侧面会占用一列宽度，把高度还给页面。较窄的窗口仍然把工具栏放在底部。';
+
+  @override
+  String get barShowToolbar => '显示工具栏';
+
+  @override
+  String get settingsShowToolbar => '显示工具栏';
+
+  @override
+  String get settingsShowToolbarHint => '收起工具栏，把空间还给页面。工具栏原来那一侧会留一条细边，点击即可恢复。';
+
+  @override
+  String get settingsFullScreen => '全屏';
+
+  @override
+  String get settingsFullScreenHint => '隐藏标题栏和窗口边框，让页面铺满屏幕。按 F11 在任何地方都能切换。';
+
+  @override
+  String get settingsPerfOverlay => '显示帧时间';
+
+  @override
+  String get settingsPerfOverlayHint => '在屏幕上显示耗时，便于反馈卡顿。';
+
+  @override
+  String get phoneFullScreen => '全屏';
+
+  @override
+  String get phoneFullScreenHint => '隐藏系统栏；角上的按钮可恢复。';
+
+  @override
+  String get phoneExitFullScreen => '退出全屏';
+
+  @override
+  String get phoneToolbar => '工具栏按钮';
+
+  @override
+  String get phoneToolbarHint => '选择工具栏中的工具及其顺序。';
+
+  @override
+  String get phoneToolbarEdit => '更改';
+
+  @override
+  String get phoneToolbarAdd => '添加工具';
+
+  @override
+  String get phoneToolbarRemove => '移除';
+
+  @override
+  String get phoneToolbarReset => '恢复默认';
+
+  @override
+  String get kmToolbar => '显示或隐藏工具栏';
+
+  @override
+  String get kmFullScreen => '全屏';
+
+  @override
   String get menuPin => '固定';
 
   @override
@@ -6034,6 +6115,9 @@ class LZh extends L {
 
   @override
   String get drawLasso => '套索';
+
+  @override
+  String get drawHand => '抓手';
 
   @override
   String get pageSnap => '吸附';

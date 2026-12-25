@@ -66,6 +66,7 @@
   "barToolEraser": "Radierer (E)",
   "barToolHighlighter": "Textmarker (H)",
   "barToolLasso": "Lasso",
+  "barToolHand": "Hand",
   "barToolPen": "Stift (P)",
   "barToolSelect": "Auswählen (V)",
   "barToolText": "Text (T)",
@@ -85,6 +86,8 @@
   "commonOff": "Aus",
   "commonOn": "Ein",
   "commonOpen": "Öffnen",
+
+  "commonRefresh": "Aktualisieren",
   "commonSkip": "Überspringen",
   "importBringingIn": "„{name}“ wird importiert: {done} von {total} Seiten…",
   "importCancelledLabel": "Import abgebrochen.",
@@ -319,6 +322,7 @@
   "penButtonEraser": "Radierer",
   "penButtonLasso": "Lasso",
   "penButtonNothing": "Nichts",
+  "penButtonPan": "Verschieben",
   "penButtonSelect": "Auswählen",
   "settingsAbout": "Über",
   "settingsAi": "KI-Zugriff",
@@ -1192,6 +1196,19 @@
   "objectRowSwitchToPages": "Zu Seiten wechseln",
   "barUpdateOpenote": "Openote aktualisieren",
   "barMore": "Mehr",
+  "barDockAsIsNow": "Wie bisher",
+  "barDockLeft": "Linker Rand",
+  "barDockRight": "Rechter Rand",
+  "barDockMenu": "Position der Werkzeugleiste",
+  "settingsBarDock": "Position der Werkzeugleiste",
+  "settingsBarDockHint": "Oben über der Seite oder als Spalte an einem Rand.",
+  "barShowToolbar": "Werkzeugleiste anzeigen",
+  "settingsShowToolbar": "Werkzeugleiste anzeigen",
+  "settingsShowToolbarHint": "Blendet sie aus; der Streifen am Rand holt sie zurück.",
+  "settingsFullScreen": "Vollbild",
+  "settingsFullScreenHint": "Blendet den Fensterrahmen aus. F11 ebenso.",
+  "kmToolbar": "Werkzeugleiste ein- oder ausblenden",
+  "kmFullScreen": "Vollbild",
   "menuPin": "Anheften",
   "menuUnpin": "Lösen",
   "menuPinAllPdf": "Alle PDF-Seiten anheften",
@@ -1644,6 +1661,7 @@
   "drawHighlighter": "Textmarker",
   "drawEraser": "Radierer",
   "drawLasso": "Lasso",
+  "drawHand": "Hand",
   "pageSnap": "Einrasten",
   "barTag": "Markierung",
   "drawShapes": "Formen",
@@ -1706,5 +1724,47 @@
   "backupNone": "Auf diesem Gerät gibt es noch keine Sicherungen.",
   "backupRestoreTitle": "„{name}“ wiederherstellen",
   "backupRestoreNote": "Es kommt als neues Notizbuch zurück. Sonst ändert sich nichts.",
-  "oneNoteSignInNote": "Schul- und Arbeitskonten brauchen meist zuerst die Freigabe ihrer IT."
+  "oneNoteSignInNote": "Schul- und Arbeitskonten brauchen meist zuerst die Freigabe ihrer IT.",
+  "settingsPerfOverlay": "Bildzeiten anzeigen",
+  "@settingsPerfOverlay": {
+    "description": "Einstellungen, Darstellung: zeigt Bildzeiten auf dem Schirm, damit ein Ruckel-Bericht Zahlen hat."
+  },
+  "settingsPerfOverlayHint": "Bildzeiten auf dem Schirm, für einen Bericht.",
+  "@settingsPerfOverlayHint": {
+    "description": "Einstellungen, Darstellung: zeigt Bildzeiten auf dem Schirm, damit ein Ruckel-Bericht Zahlen hat."
+  },
+  "phoneFullScreen": "Vollbild",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "Die Leisten verschwinden; die Ecke holt sie zurück.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Vollbild beenden",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Leistenschaltflächen",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Wähle die Werkzeuge der Leiste und ihre Reihenfolge.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Ändern",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Werkzeug hinzufügen",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Entfernen",
+
+  "phoneToolbarReset": "Auf die Voreinstellung zurücksetzen",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
+  }
 }

@@ -11,6 +11,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Opening a link on Android. The hand-off used to run `xdg-open` there,
+  # which does not exist on Android, so the OneNote sign-in never reached a
+  # browser. Already in the lock file as a transitive dependency.
+  url_launcher: ^6.3.2
   # Translation (see docs/planning/v0.24-road-to-1.0.md §Languages). The
   # generated `AppLocalizations` is CHECKED IN under lib/l10n rather than
   # produced into a synthetic package at build time, so it is reviewable in a
@@ -80,6 +84,13 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.14.1
+  # test/workspace_dir_test.dart answers path_provider with a fake, so the real
+  # Repository.resolveWorkspaceDir runs against two folders the test controls.
+  # Both are already in the lock file as transitive dependencies of
+  # path_provider; naming them here is what makes importing them in a test
+  # legitimate rather than a lint error.
+  path_provider_platform_interface: ^2.1.2
+  plugin_platform_interface: ^2.1.8
 
 # Run once after `flutter create` + `flutter pub get`:
 #   dart run flutter_launcher_icons

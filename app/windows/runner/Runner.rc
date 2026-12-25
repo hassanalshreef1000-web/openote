@@ -95,7 +95,7 @@ BEGIN
             VALUE "InternalName", "openote" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 org.openote. All rights reserved." "\0"
             VALUE "OriginalFilename", "openote.exe" "\0"
-            VALUE "ProductName", "openote" "\0"
+            VALUE "ProductName", "openote-dev" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

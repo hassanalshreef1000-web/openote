@@ -12,6 +12,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:url_launcher/url_launcher.dart' as launcher;
 
 bool platformFileExists(String path) => File(path).existsSync();
 
@@ -20,6 +21,19 @@ bool platformDirectoryExists(String path) => Directory(path).existsSync();
 Future<bool> platformHandOff(String target) async {
   try {
     if (Platform.isWindows) return _shellExecute(target);
+    // **Android is not a process to start.** Every platform that was not
+    // Windows or macOS was handed to `xdg-open`, Android included, where no
+    // such program exists — so the OneNote sign-in never reached a browser and
+    // the panel sat on "Waiting for your browser…". The phone's own launcher
+    // is the right call, and `externalApplication` keeps the sign-in in the
+    // real browser instead of an in-app view, which is the whole point of the
+    // loopback flow (graph_auth.dart).
+    if (Platform.isAndroid || Platform.isIOS) {
+      final uri = Uri.tryParse(target);
+      if (uri == null) return false;
+      return launcher.launchUrl(uri,
+          mode: launcher.LaunchMode.externalApplication);
+    }
     // `Process.start` with an argument LIST goes straight to execve — the
     // target is argv[1] and no shell ever sees it, so metacharacters in a
     // note's link are inert.

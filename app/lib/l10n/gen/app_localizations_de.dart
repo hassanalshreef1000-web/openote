@@ -245,6 +245,9 @@ class LDe extends L {
   String get barToolLasso => 'Lasso';
 
   @override
+  String get barToolHand => 'Hand';
+
+  @override
   String get barToolPen => 'Stift (P)';
 
   @override
@@ -300,6 +303,9 @@ class LDe extends L {
 
   @override
   String get commonOpen => 'Öffnen';
+
+  @override
+  String get commonRefresh => 'Aktualisieren';
 
   @override
   String get commonSkip => 'Überspringen';
@@ -1228,6 +1234,9 @@ class LDe extends L {
 
   @override
   String get penButtonNothing => 'Nichts';
+
+  @override
+  String get penButtonPan => 'Verschieben';
 
   @override
   String get penButtonSelect => 'Auswählen';
@@ -4681,6 +4690,78 @@ class LDe extends L {
   String get barMore => 'Mehr';
 
   @override
+  String get barDockAsIsNow => 'Wie bisher';
+
+  @override
+  String get barDockLeft => 'Linker Rand';
+
+  @override
+  String get barDockRight => 'Rechter Rand';
+
+  @override
+  String get barDockMenu => 'Position der Werkzeugleiste';
+
+  @override
+  String get settingsBarDock => 'Position der Werkzeugleiste';
+
+  @override
+  String get settingsBarDockHint => 'Oben über der Seite oder als Spalte an einem Rand.';
+
+  @override
+  String get barShowToolbar => 'Werkzeugleiste anzeigen';
+
+  @override
+  String get settingsShowToolbar => 'Werkzeugleiste anzeigen';
+
+  @override
+  String get settingsShowToolbarHint => 'Blendet sie aus; der Streifen am Rand holt sie zurück.';
+
+  @override
+  String get settingsFullScreen => 'Vollbild';
+
+  @override
+  String get settingsFullScreenHint => 'Blendet den Fensterrahmen aus. F11 ebenso.';
+
+  @override
+  String get settingsPerfOverlay => 'Bildzeiten anzeigen';
+
+  @override
+  String get settingsPerfOverlayHint => 'Bildzeiten auf dem Schirm, für einen Bericht.';
+
+  @override
+  String get phoneFullScreen => 'Vollbild';
+
+  @override
+  String get phoneFullScreenHint => 'Die Leisten verschwinden; die Ecke holt sie zurück.';
+
+  @override
+  String get phoneExitFullScreen => 'Vollbild beenden';
+
+  @override
+  String get phoneToolbar => 'Leistenschaltflächen';
+
+  @override
+  String get phoneToolbarHint => 'Wähle die Werkzeuge der Leiste und ihre Reihenfolge.';
+
+  @override
+  String get phoneToolbarEdit => 'Ändern';
+
+  @override
+  String get phoneToolbarAdd => 'Werkzeug hinzufügen';
+
+  @override
+  String get phoneToolbarRemove => 'Entfernen';
+
+  @override
+  String get phoneToolbarReset => 'Auf die Voreinstellung zurücksetzen';
+
+  @override
+  String get kmToolbar => 'Werkzeugleiste ein- oder ausblenden';
+
+  @override
+  String get kmFullScreen => 'Vollbild';
+
+  @override
   String get menuPin => 'Anheften';
 
   @override
@@ -6375,6 +6456,9 @@ class LDe extends L {
 
   @override
   String get drawLasso => 'Lasso';
+
+  @override
+  String get drawHand => 'Hand';
 
   @override
   String get pageSnap => 'Einrasten';

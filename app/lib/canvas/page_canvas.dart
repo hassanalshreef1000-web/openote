@@ -7,7 +7,8 @@ import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'package:flutter/services.dart';
 import '../core/pen_buttons.dart';
 import '../l10n/l10n.dart';
 import '../model/models.dart';
+import '../core/perf_probe.dart';
 import '../state/app_state.dart';
 import '../theme/onote_theme.dart';
 import '../theme/tokens.dart';
@@ -26,6 +28,7 @@ import 'canvas_controller.dart';
 import 'ink_ops.dart';
 import 'ink_shapes.dart';
 import 'media_drop.dart';
+import 'eraser_service.dart';
 import 'ink_painter.dart';
 import 'page_title_view.dart';
 import 'portal_view.dart';
@@ -106,7 +109,14 @@ enum _DragMode { none, pending, marquee, moveSelection, pan }
 /// under the pointer has to be the same size as the thing it is advertising:
 /// *"id like to have a faint outline of the eraser when its being used so
 /// that people can see the AoE"*. A ring that lied would be worse than none.
-const double kEraserRadius = 12.0;
+/// How big the hovering pen's ring is, in screen pixels.
+///
+/// Screen pixels rather than page units, and not scaled by zoom, for the same
+/// reason the eraser's radius is not: this is a statement about where the HARD
+/// pen is, and that does not change when the page is zoomed. Big enough to
+/// find with the eye on a busy page, small enough that the nib is the middle
+/// of it rather than the edge.
+const double kHoverRadius = 9.0;
 
 bool marqueeCatches(Rect marquee, Rect block) {
   final area = block.width * block.height;
@@ -200,6 +210,10 @@ class _PageCanvasState extends State<PageCanvas> {
   /// visible block at stylus rate — the "inking feels sluggish" report.
   final ValueNotifier<int> _wetTick = ValueNotifier(0);
   bool _eraseUndoPushed = false;
+
+  /// Where the eraser last sampled, in page space: the start of the segment the
+  /// next sample sweeps. Cleared at the start of every gesture.
+  Offset? _eraseFrom;
   bool _moveUndoPushed = false;
 
   _DragMode _mode = _DragMode.none;
@@ -221,6 +235,23 @@ class _PageCanvasState extends State<PageCanvas> {
   /// [OverlayPainter], which repaints on it without rebuilding the canvas.
   final ValueNotifier<Offset?> _eraserAt = ValueNotifier(null);
 
+  /// **Where the pen is while it hovers, in screen space — our own pointer.**
+  ///
+  /// Samsung does not draw a system cursor for an external pen tablet over
+  /// OTG, so the pen works and the pressure arrives while the nib is down, and
+  /// until it touches there is nothing on the screen to say where it will
+  /// land. The owner's ask, by way of ibisPaint: draw the pointer ourselves.
+  ///
+  /// Only on a phone or tablet: a desktop already draws a cursor for the mouse
+  /// and for the pen, and a second ring would be two pointers.
+  final ValueNotifier<Offset?> _hoverAt = ValueNotifier(null);
+
+  /// When the last hover arrived, for [_hoverSweep]. A pen carried out of range
+  /// sends no event to say so — the same gap that used to leave the barrel
+  /// button stuck — so the ring is retired by silence rather than by an exit.
+  int _hoverSeenAt = 0;
+  Timer? _hoverSweep;
+
   /// True when a press right now would rub something out: the eraser tool, or
   /// a pen signal saying so.
   /// `app.penErasing` rather than the private flag beside it: that is the one
@@ -231,9 +262,73 @@ class _PageCanvasState extends State<PageCanvas> {
       app.tool == Tool.eraser || app.penErasing || _gestureErase;
 
   /// Remember where the eraser is, for the ring. Null hides it.
+  ///
+  /// **The ring is drawn where the eraser ACTS**, not where the pointer is.
+  /// Erasing happens at the page point the press maps to, clamped to the page
+  /// (there is nothing to rub out beyond its edge), so the ring is that same
+  /// point mapped back. Before this the two disagreed by the clamp: the ring
+  /// followed the pointer off the page while the eraser stuck to the edge, and
+  /// it read as the circle not being the thing doing the erasing.
   void _noteEraser(Offset? atLocal) {
-    final next = _erasingNow ? atLocal : null;
+    final Offset? next = _erasingNow && atLocal != null
+        ? controller.pageToScreen(
+            _clampToPagePoint(controller.screenToPage(atLocal)))
+        : null;
     if (_eraserAt.value != next) _eraserAt.value = next;
+  }
+
+  /// **Whether this build has to draw its own pointer.**
+  ///
+  /// Touch platforms only, and never the web build: everywhere else the system
+  /// already draws one.
+  bool get _ownPointer =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Follow the pen while it hovers, and never draw a stroke.
+  ///
+  /// The kinds that count: `stylus` and `invertedStylus` where the driver
+  /// reports the pen as a pen, and `mouse` because a pen tablet over OTG
+  /// usually identifies as one — that is the very case this exists for. A
+  /// finger sends no hover at all on Android, and is excluded anyway, so the
+  /// ring can never be mistaken for touch input.
+  void _noteHover(PointerHoverEvent e) {
+    if (!_ownPointer) {
+      if (_hoverAt.value != null) _hoverAt.value = null;
+      return;
+    }
+    final fromPointer = e.kind == PointerDeviceKind.stylus ||
+        e.kind == PointerDeviceKind.invertedStylus ||
+        e.kind == PointerDeviceKind.mouse;
+    if (!fromPointer) {
+      if (_hoverAt.value != null) _hoverAt.value = null;
+      return;
+    }
+    final next =
+        controller.pageToScreen(controller.screenToPage(e.localPosition));
+    if (_hoverAt.value != next) _hoverAt.value = next;
+    _hoverSeenAt = nowMs();
+    // One timer for the whole session, not one per sample: a hover arrives at
+    // pen rate and allocating a timer per sample would be its own cost.
+    _hoverSweep ??= Timer.periodic(
+        const Duration(milliseconds: 400), _hoverTick);
+  }
+
+  /// Retire the ring after [_hoverSilence] of no hover.
+  static const int _hoverSilence = 700;
+
+  void _hoverTick(Timer t) {
+    if (nowMs() - _hoverSeenAt <= _hoverSilence) return;
+    if (_hoverAt.value != null) _hoverAt.value = null;
+    t.cancel();
+    _hoverSweep = null;
+  }
+
+  /// The nib is on the page, so the ring has done its job: it comes back with
+  /// the next hover.
+  void _hoverDown() {
+    if (_hoverAt.value != null) _hoverAt.value = null;
   }
 
   /// Whether this gesture began over a background layer the canvas took the
@@ -505,6 +600,8 @@ class _PageCanvasState extends State<PageCanvas> {
     HardwareKeyboard.instance.removeHandler(_noteSpace);
     PenButtons.bits.removeListener(_penBitsChanged);
     _eraserAt.dispose();
+    _hoverAt.dispose();
+    _hoverSweep?.cancel();
     _wetTick.dispose();
     super.dispose();
   }
@@ -574,6 +671,71 @@ class _PageCanvasState extends State<PageCanvas> {
   /// being typed, or a Space-pan is still under way.
   bool get _spacePanArmed =>
       _spacePanPointer != null || (_spaceDown && !_typing);
+
+  /// The pointer a Hand-tool pan is following, until it lifts.
+  int? _handPointer;
+
+  /// **The Hand tool: any pointer moves the page, whatever is under it.**
+  ///
+  /// Its own layer rather than a branch in the select path, because the point
+  /// of the tool is that nothing else sees the press: a box, a block's bar and
+  /// a stroke all sit under this and none of them may take the drag. It is the
+  /// same arrangement as Space-drag ([_spacePanLayer]) and for the same
+  /// reason, and it is the one pan that works with a pen that has no side
+  /// button and no keyboard for Space.
+  ///
+  /// A finger keeps its two-finger zoom: the touch bookkeeping is the same one
+  /// the canvas already uses, so pinching still works with the Hand selected
+  /// and a single finger pans.
+  Widget _handPanLayer() => MouseRegion(
+        cursor: _handPointer != null
+            ? SystemMouseCursors.grabbing
+            : SystemMouseCursors.grab,
+        child: Listener(
+          key: const ValueKey('hand-pan'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) {
+            app.claimedPointers.remove(e.pointer);
+            if (e.kind == PointerDeviceKind.touch) {
+              _touchDown(e);
+              return;
+            }
+            if (_handPointer != null) return;
+            setState(() => _handPointer = e.pointer);
+          },
+          onPointerMove: (e) {
+            if (e.kind == PointerDeviceKind.touch) {
+              _touchMove(e);
+              return;
+            }
+            if (e.pointer != _handPointer) return;
+            controller.panBy(e.delta);
+            setState(() {});
+          },
+          onPointerUp: (e) {
+            if (e.kind == PointerDeviceKind.touch) {
+              _touchUp(e);
+              setState(() {});
+              return;
+            }
+            _endHandPan(e.pointer);
+          },
+          onPointerCancel: (e) {
+            if (e.kind == PointerDeviceKind.touch) {
+              _touches.remove(e.pointer);
+              _endOrRebasePinch();
+              setState(() {});
+              return;
+            }
+            _endHandPan(e.pointer);
+          },
+        ),
+      );
+
+  void _endHandPan(int pointer) {
+    if (_handPointer != pointer) return;
+    if (mounted) setState(() => _handPointer = null);
+  }
 
   /// Laid over the whole page while [_spacePanArmed]. Opaque, so a box, the
   /// pen and the marquee underneath never see the press.
@@ -694,6 +856,8 @@ class _PageCanvasState extends State<PageCanvas> {
   void _inkDown(PointerDownEvent e) {
     app.claimedPointers.remove(e.pointer); // keep the claim set tidy
     _endHoldToErase();
+    // A new gesture starts its own sweep; see _eraseAt.
+    _eraseFrom = null;
     // The pen's own erase signals, per gesture: the tail end, or the barrel
     // button held at contact. (kPrimaryStylusButton shares its bit with
     // kSecondaryButton, which is exactly how Windows reports a barrel press —
@@ -710,6 +874,22 @@ class _PageCanvasState extends State<PageCanvas> {
         // ...or the runner read the flag off the message, which on Windows is
         // the only place it exists. See [_penBitsChanged].
         PenButtons.erases(PenButtons.bits.value, app.penButton);
+    // **A side button set to pan moves the page, whatever tool is in hand.**
+    // Checked before the eraser because a button being held down is the most
+    // specific thing the student has said about this drag. The tail is never a
+    // pan: that end of a pen is an eraser and says so itself.
+    _gesturePan = penGesturePans(
+      kind: e.kind,
+      buttons: e.buttons,
+      heldWhileHovering: (PenButtons.bits.value & PenButton.barrel) != 0,
+      penInRange: _stylusActive,
+      side: app.penButton,
+    );
+    if (_gesturePan) {
+      _panFrom = e.localPosition;
+      _noteEraser(null); // the ring belongs to the eraser, not to this
+      return;
+    }
     final pt = _clampToPagePoint(controller.screenToPage(e.localPosition));
     if (app.tool == Tool.eraser || _gestureErase) {
       _eraseAt(pt);
@@ -792,6 +972,13 @@ class _PageCanvasState extends State<PageCanvas> {
   }
 
   void _inkMove(PointerMoveEvent e) {
+    if (_gesturePan) {
+      final was = _panFrom;
+      _panFrom = e.localPosition;
+      if (was != null) controller.panBy(e.localPosition - was);
+      setState(() {});
+      return;
+    }
     final from = _holdFrom;
     if (from != null && (e.localPosition - from).distance > kHoldToEraseSlop) {
       _stopHoldTimer(); // it moved: this is writing, not a held pen
@@ -865,17 +1052,27 @@ class _PageCanvasState extends State<PageCanvas> {
 
   void _addPoint(PointerEvent e, Offset pagePt) {
     final w = _wet!;
+    // Diagnostic only, on the probe's own clock: how long this point waited to
+    // be drawn. See [PerfProbe.sample].
+    PerfProbe.sample();
     w.x.add(pagePt.dx);
     w.y.add(pagePt.dy);
     w.p.add(e.pressure.isFinite && e.pressureMax > 0
         ? (e.pressure / e.pressureMax).clamp(0.0, 1.0)
         : 0.5);
     w.t.add(nowMs() - w.strokeStart);
+    // **Bake here, not while painting.** The part of the stroke that has
+    // settled gets its own layer, and a layer cannot be told it is out of date
+    // from inside another layer's paint pass. See [WetOutlineCache.bake].
+    InkPainter.cacheFor(w).bake(w);
   }
 
   void _inkUp(PointerUpEvent e) {
     _endHoldToErase();
     _eraseUndoPushed = false;
+    _eraseFrom = null;
+    _gesturePan = false;
+    _panFrom = null;
     _gestureErase = false;
     // **Never left stale.** A pen lifted (or carried out of range) while the
     // button was down would otherwise keep the canvas in erase mode, and the
@@ -933,99 +1130,199 @@ class _PageCanvasState extends State<PageCanvas> {
     setState(() => _wet = null);
   }
 
-  /// True area-erase (INK-6, Ink Spec §2): remove points within the eraser
-  /// radius and split surviving runs into fresh strokes.
+  /// **True while this gesture is moving the page rather than drawing**, set
+  /// at the press from the side button and the setting behind it.
+  ///
+  /// The owner works with a stylus on a Windows tablet: *"the sideways move
+  /// must work with the pen too, not only with a finger, mouse or trackpad."*
+  /// Space-drag already pans with a pen, but that needs a keyboard in front of
+  /// him, which is the thing a tablet does not have.
+  bool _gesturePan = false;
+
+  /// Where a pan gesture was last seen, in local coordinates.
+  Offset? _panFrom;
+
+  /// True while the side button is held and set to move the page, for the
+  /// cursor - the same "you can see what the button will do before you press"
+  /// rule the eraser ring follows.
+  bool get _penPanHeld =>
+      app.penButton == PenButtonAction.pan &&
+      (PenButtons.bits.value & PenButton.barrel) != 0;
+
+  /// **Erase at [pt], in page coordinates.**
+  ///
+  /// One circle per sample, which is the model the eraser is taken from (see
+  /// `canvas/eraser_service.dart`): the eraser is a size ON THE PAGE, the cut
+  /// is exact at the circle's edge, and the radius comes from
+  /// [AppState.eraserSize] in page units. Zooming in does not change how much
+  /// of the page one pass takes, and the ring drawn from the same number grows
+  /// with the page, which is what was reported missing.
   void _eraseAt(Offset pt) {
-    if (!_eraseUndoPushed) {
-      app.pushUndo();
-      _eraseUndoPushed = true;
-    }
-    final radius = kEraserRadius / controller.scale;
-    final r2 = radius * radius;
-    // INK-6: 'area' rubs points out mid-stroke (splitting survivors); 'stroke'
-    // removes any stroke the eraser touches whole — OneNote's default, and the
-    // mode that makes cleaning up a scratched-out word one swipe instead of
-    // twenty.
+    final radius = app.eraserSize;
+    // **A swipe is a line, not a row of discs.** Pen samples arrive 20-40 page
+    // pixels apart while the eraser is 12 wide, so testing only the sampled
+    // points leaves the ink between two samples untouched and a fast rub takes
+    // nothing - reported as *"a fast rub wasn't working before neither now"*.
+    // The eraser therefore sweeps the segment from the previous sample to this
+    // one, and erases everything within the radius of that segment.
+    final from = _eraseFrom ?? pt;
+    _eraseFrom = pt;
+    // A jump is not a sweep: a pen that leaves the digitiser and comes back
+    // hundreds of pixels away would otherwise rub a line across the page that
+    // nobody drew. Anything longer than a few radii is a fresh contact.
+    final jumped = (from - pt).distance > radius * 6;
+    final a = jumped ? pt : from;
+    final circle = Rect.fromPoints(a, pt).inflate(radius);
+    // INK-6: 'area' rubs ink out mid-stroke (splitting survivors); 'stroke'
+    // removes any stroke the eraser touches whole, the mode that makes
+    // cleaning up a scratched-out word one swipe instead of twenty.
     final wholeStroke = app.eraserMode == EraserMode.stroke;
+    // Undo is pushed once per gesture, and only when there is ink the circle
+    // could touch. A tap on blank page used to leave an undo step that did
+    // nothing, which reads as undo being broken once.
+    if (!_eraseUndoPushed) {
+      for (final bl in app.blocks) {
+        if (bl.type != BlockType.ink) continue;
+        if (_blockRect(bl).inflate(radius).overlaps(circle)) {
+          app.pushUndo();
+          _eraseUndoPushed = true;
+          break;
+        }
+      }
+    }
     var changed = false;
-    for (final b in app.blocks.where((b) => b.type == BlockType.ink)) {
-      // Cheap reject: the eraser can only affect a block whose rect it touches.
-      // This runs per pointer sample, so skipping distant blocks before looking
-      // at any stroke is what keeps erasing cheap on an ink-heavy page.
-      if (!_blockRect(b).inflate(radius).contains(pt)) continue;
-      final strokes = InkStorage.strokesOf(b.content);
+    for (final bl in app.blocks.where((bl) => bl.type == BlockType.ink)) {
+      // Cheap reject: the eraser can only affect a block whose rect it
+      // touches. This runs per pointer sample, so skipping distant blocks
+      // before looking at any stroke is what keeps erasing cheap on an
+      // ink-heavy page.
+      //
+      // **A block the eraser has never cut has nothing decoded**, so
+      // [_inkReach] is zero and the box being tested is the CENTRE LINE's —
+      // half a brush width smaller than the ink it holds. That made the first
+      // pass over a fresh scribble the one that misses: the ring went over the
+      // ink's outer band, the block was rejected, and the stroke was never
+      // asked. So a block the plain test was about to skip is decoded once and
+      // asked again, which costs nothing for the blocks that are nowhere near.
+      final box = _blockRect(bl);
+      if (!box.inflate(radius + _inkReach(bl)).overlaps(circle)) {
+        final reach = _widestHalfWidth(bl);
+        if (reach <= 0 || !box.inflate(radius + reach).overlaps(circle)) {
+          continue;
+        }
+      }
+      final strokes = InkStorage.strokesOf(bl.content);
       // Reuse the decoded strokes rather than re-parsing JSON per sample.
-      final decoded = _strokesOf(b);
+      final decoded = _strokesOf(bl);
       final out = <Map<String, dynamic>>[];
+      final outStrokes = <Stroke>[];
       var blockChanged = false;
       for (var si = 0; si < strokes.length; si++) {
         final sj = strokes[si] as Map;
         final s = si < decoded.length
             ? decoded[si]
             : Stroke.fromJson(sj.cast<String, dynamic>());
-        // Squared distance — avoids a sqrt per point per sample.
-        final keep = List<bool>.generate(s.x.length, (i) {
-          final dx = s.x[i] - pt.dx, dy = s.y[i] - pt.dy;
-          return dx * dx + dy * dy >= r2;
-        });
-        if (!keep.contains(false)) {
+        if (wholeStroke) {
+          if (EraserService.hitTestCapsule(s, a, pt, radius)) {
+            blockChanged = true;
+            continue;
+          }
           out.add(sj.cast<String, dynamic>());
+          outStrokes.add(s);
           continue;
         }
-        if (wholeStroke) {
-          // Touched at all → the whole stroke goes; no splitting.
-          blockChanged = true;
+        // The area eraser: exact slices, in page units.
+        final fragments = EraserService.sliceCapsule(s, a, pt, radius);
+        if (fragments.length == 1 && identical(fragments.first, s)) {
+          // Untouched. The very map and the very Stroke object are kept, so
+          // the painter's outline cache still holds for it.
+          out.add(sj.cast<String, dynamic>());
+          outStrokes.add(s);
           continue;
         }
         blockChanged = true;
-        // Split surviving runs into new strokes (fresh ids per spec §2).
-        var i = 0;
-        while (i < keep.length) {
-          if (!keep[i]) {
-            i++;
-            continue;
-          }
-          var j = i;
-          while (j < keep.length && keep[j]) {
-            j++;
-          }
-          if (j - i >= 2) {
-            out.add(Stroke(
-              tool: s.tool,
-              colorHex: s.colorHex,
-              size: s.size,
-              opacity: s.opacity,
-              x: s.x.sublist(i, j),
-              y: s.y.sublist(i, j),
-              p: s.p.isEmpty ? [] : s.p.sublist(i, j),
-              // Carry per-point channels through the split, or erasing would
-              // quietly strip tilt from the surviving runs.
-              tx: s.tx.isEmpty ? [] : s.tx.sublist(i, j),
-              ty: s.ty.isEmpty ? [] : s.ty.sublist(i, j),
-              t: s.t.sublist(i, j),
-              strokeStart: s.strokeStart,
-            ).toJson());
-          }
-          i = j;
+        for (final f in fragments) {
+          out.add(f.toJson());
+          outStrokes.add(f);
         }
       }
       if (blockChanged) {
         changed = true;
-        b.content['strokes'] = out;
-        if (out.isNotEmpty) _refitInkBounds(b);
-        app.updateBlock(b);
+        bl.content[kStrokesKey] = out;
+        // **The box of everything still in the block**, not of the fragments
+        // this pass happened to make. A block of three strokes, one of them
+        // rubbed, kept a box drawn around that one fragment - and that box is
+        // what the eraser's own cheap reject tests against, so the other two
+        // strokes could never be erased again: the ring passed over them and
+        // nothing happened.
+        if (outStrokes.isNotEmpty) {
+          var mnx = double.infinity, mny = double.infinity;
+          var mxx = -double.infinity, mxy = -double.infinity;
+          for (final s2 in outStrokes) {
+            final bb = s2.bounds();
+            if (bb.minX < mnx) mnx = bb.minX;
+            if (bb.minY < mny) mny = bb.minY;
+            if (bb.maxX > mxx) mxx = bb.maxX;
+            if (bb.maxY > mxy) mxy = bb.maxY;
+          }
+          if (mnx.isFinite) {
+            bl
+              ..x = mnx
+              ..y = mny
+              ..w = mxx - mnx
+              ..h = mxy - mny;
+          }
+        }
+        app.updateBlock(bl);
+        // Refreshed rather than invalidated, so the next sample decodes
+        // nothing. This also closes the millisecond hole: `updatedAt` has
+        // one-millisecond resolution, and two samples inside the same
+        // millisecond used to look unchanged, handing the eraser the geometry
+        // it had already rubbed out.
+        _strokeCache[bl.id] = (rev: bl.updatedAt, strokes: outStrokes);
       }
     }
     if (changed) {
-      app.blocks.removeWhere(
-          (b) => b.type == BlockType.ink && InkStorage.strokesOf(b.content).isEmpty);
+      app.blocks.removeWhere((blk) =>
+          blk.type == BlockType.ink &&
+          InkStorage.strokesOf(blk.content).isEmpty);
       app.markDirty();
       setState(() {});
     }
   }
 
-  void _refitInkBounds(Block b) {
-    var mnx = double.infinity, mny = double.infinity, mxx = -1e18, mxy = -1e18;
+  /// **How far [bl]'s ink reaches beyond the box that is stored for it.**
+  ///
+  /// The block's box is refit from the CENTRE LINE of the strokes it still
+  /// holds, and the cheap reject below tests that box. The paint reaches about
+  /// half a brush width further (see `EraserService.halfWidth`), so a capsule
+  /// that overlaps only that outer band was rejected before any stroke was
+  /// looked at — the ring passed over visible ink and nothing happened.
+  ///
+  /// Free for blocks whose strokes are already decoded, which is every block
+  /// that has been cut once; zero for the rest, which is exactly the behaviour
+  /// before this existed.
+  double _inkReach(Block bl) {
+    final hit = _strokeCache[bl.id];
+    if (hit == null) return 0;
+    return _widestHalfWidthOf(hit.strokes);
+  }
+
+  /// The widest half width of the ink in [bl], decoding it if this is the first
+  /// time. Only ever reached for a block the cached test was about to skip, so
+  /// the decode is paid once per block rather than once per sample.
+  double _widestHalfWidth(Block bl) => _widestHalfWidthOf(_strokesOf(bl));
+
+  static double _widestHalfWidthOf(List<Stroke> strokes) {
+    var widest = 0.0;
+    for (final s in strokes) {
+      final hw = EraserService.halfWidth(s);
+      if (hw > widest) widest = hw;
+    }
+    return widest;
+  }
+
+  void _refitInkBounds(Block b) {    var mnx = double.infinity, mny = double.infinity, mxx = -1e18, mxy = -1e18;
     for (final sj in InkStorage.strokesOf(b.content)) {
       final s = Stroke.fromJson((sj as Map).cast<String, dynamic>());
       final bb = s.bounds();
@@ -1588,6 +1885,11 @@ class _PageCanvasState extends State<PageCanvas> {
   bool _scrollbarHover = false;
   bool _scrollbarDrag = false;
 
+  /// The sideways bar's own two states, kept apart from the vertical one's so
+  /// resting the mouse on one does not light up the other.
+  bool _hScrollbarHover = false;
+  bool _hScrollbarDrag = false;
+
   /// Screen-space vertical scroll bar, present only when the page is taller
   /// than the viewport at the current zoom. Built inside the canvas's
   /// AnimatedBuilder, so it tracks every pan and zoom without its own state.
@@ -1704,87 +2006,182 @@ class _PageCanvasState extends State<PageCanvas> {
     ];
   }
 
+  /// **Two bars: the page's height and its width.**
+  ///
+  /// The vertical one has always been here — "there is also no scroll bar for
+  /// the page". The horizontal one was asked for after the page learned to
+  /// travel sideways: *"there is no horizontal slider… he wants a horizontal
+  /// scrollbar along the bottom edge of the canvas that he can drag to move
+  /// sideways, like the vertical one he already has."*
+  ///
+  /// Each appears only when there is somewhere to go. Sideways that is
+  /// [CanvasController.panMinVisible]'s doing: the page may travel left until
+  /// only a sliver of it is left on screen, so the bar's range is exactly that
+  /// travel and cannot disagree with the clamp behind the drag.
   List<Widget> _scrollBar(BuildContext context, bool dark) {
     final vp = controller.viewport;
     final ps = controller.pageSize;
     if (ps == null || vp == Size.zero) return const [];
-    final docH = ps.height * controller.scale;
-    final scrollable = docH - vp.height;
-    if (scrollable <= 1) return const [];
 
     const margin = 4.0;
-    final trackH = vp.height - margin * 2;
-    final thumbH = (trackH * vp.height / docH).clamp(48.0, trackH);
-    final range = trackH - thumbH;
-    if (range <= 0) return const [];
-    final progress = (-controller.offset.dy / scrollable).clamp(0.0, 1.0);
-    final live = _scrollbarDrag || _scrollbarHover;
+    /// The strip either bar takes from the page edge — the width every other
+    /// app's scroll bar already takes.
+    const strip = 12.0;
 
-    void jumpTo(double localY) {
-      final p = ((localY - margin - thumbH / 2) / range).clamp(0.0, 1.0);
-      controller.panBy(Offset(0, -p * scrollable - controller.offset.dy));
-    }
+    final docH = ps.height * controller.scale;
+    final scrollableY = docH - vp.height;
+    final showsY = scrollableY > 1;
+    final docW = ps.width * controller.scale;
+    final scrollableX = controller.horizontalTravel;
+    final showsX = scrollableX > 1;
+    if (!showsY && !showsX) return const [];
 
-    return [
-      // The track: click to jump, drag to scroll. Kept narrow so the strip
-      // it takes from the page edge is the width every other app's scroll
-      // bar already takes.
-      Positioned(
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: 12,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _scrollbarHover = true),
-          onExit: (_) => setState(() => _scrollbarHover = false),
-          child: Listener(
-            // CLAIM the pointer, exactly as a block does. The canvas's
-            // select-mode handler is a raw Listener, not a gesture-arena
-            // participant — the GestureDetector below winning its arena
-            // means nothing to it, so a drag on the track was ALSO a
-            // pending→marquee on the canvas: "it draws up a box behind it
-            // as it goes up".
-            onPointerDown: (e) => app.claimedPointers.add(e.pointer),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (d) => jumpTo(d.localPosition.dy),
-              onVerticalDragStart: (_) =>
-                  setState(() => _scrollbarDrag = true),
-              onVerticalDragUpdate: (d) => controller.panBy(
-                  Offset(0, -d.delta.dy * scrollable / range)),
-              onVerticalDragEnd: (_) =>
-                  setState(() => _scrollbarDrag = false),
-              onVerticalDragCancel: () =>
-                  setState(() => _scrollbarDrag = false),
-              child: Container(
-                color: context.surfaces.border
-                    .withValues(alpha: live ? .55 : .35),
+    final out = <Widget>[];
+
+    if (showsY) {
+      final trackH = vp.height - margin * 2;
+      final thumbH = (trackH * vp.height / docH).clamp(48.0, trackH);
+      final range = trackH - thumbH;
+      if (range > 0) {
+        final progress = (-controller.offset.dy / scrollableY).clamp(0.0, 1.0);
+        final live = _scrollbarDrag || _scrollbarHover;
+
+        void jumpTo(double localY) {
+          final p = ((localY - margin - thumbH / 2) / range).clamp(0.0, 1.0);
+          controller.panBy(Offset(0, -p * scrollableY - controller.offset.dy));
+        }
+
+        out.add(
+          // The track: click to jump, drag to scroll. Kept narrow so the strip
+          // it takes from the page edge is the width every other app's scroll
+          // bar already takes.
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: strip,
+            child: MouseRegion(
+              onEnter: (_) => setState(() => _scrollbarHover = true),
+              onExit: (_) => setState(() => _scrollbarHover = false),
+              child: Listener(
+                // CLAIM the pointer, exactly as a block does. The canvas's
+                // select-mode handler is a raw Listener, not a gesture-arena
+                // participant — the GestureDetector below winning its arena
+                // means nothing to it, so a drag on the track was ALSO a
+                // pending→marquee on the canvas: "it draws up a box behind it
+                // as it goes up".
+                onPointerDown: (e) => app.claimedPointers.add(e.pointer),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (d) => jumpTo(d.localPosition.dy),
+                  onVerticalDragStart: (_) =>
+                      setState(() => _scrollbarDrag = true),
+                  onVerticalDragUpdate: (d) => controller.panBy(
+                      Offset(0, -d.delta.dy * scrollableY / range)),
+                  onVerticalDragEnd: (_) =>
+                      setState(() => _scrollbarDrag = false),
+                  onVerticalDragCancel: () =>
+                      setState(() => _scrollbarDrag = false),
+                  child: Container(
+                    color: context.surfaces.border
+                        .withValues(alpha: live ? .55 : .35),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
-      Positioned(
-        right: 2,
-        top: margin + progress * range,
-        child: IgnorePointer(
-          // The track above owns the gestures; the thumb is the indicator —
-          // brighter under the mouse, primary while dragging, so consuming
-          // the pointer LOOKS like consuming the pointer.
-          child: Container(
-            width: 8,
-            height: thumbH,
-            decoration: BoxDecoration(
-              color: _scrollbarDrag
-                  ? Theme.of(context).colorScheme.primary
-                  : (context.surfaces.textSecondary)
-                      .withValues(alpha: _scrollbarHover ? .85 : .55),
-              borderRadius: BorderRadius.circular(4),
+        );
+        out.add(Positioned(
+          right: 2,
+          top: margin + progress * range,
+          child: IgnorePointer(
+            // The track above owns the gestures; the thumb is the indicator —
+            // brighter under the mouse, primary while dragging, so consuming
+            // the pointer LOOKS like consuming the pointer.
+            child: Container(
+              width: 8,
+              height: thumbH,
+              decoration: BoxDecoration(
+                color: _scrollbarDrag
+                    ? Theme.of(context).colorScheme.primary
+                    : (context.surfaces.textSecondary)
+                        .withValues(alpha: _scrollbarHover ? .85 : .55),
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
           ),
-        ),
-      ),
-    ];
+        ));
+      }
+    }
+
+    if (showsX) {
+      // Stops short of the vertical strip rather than crossing it, so the two
+      // never fight over the corner.
+      final trackW = vp.width - margin * 2 - (showsY ? strip : 0);
+      final thumbW = (trackW * vp.width / docW).clamp(48.0, trackW);
+      final range = trackW - thumbW;
+      if (range > 0) {
+        final progress = (-controller.offset.dx / scrollableX).clamp(0.0, 1.0);
+        final live = _hScrollbarDrag || _hScrollbarHover;
+
+        void jumpTo(double localX) {
+          final p = ((localX - margin - thumbW / 2) / range).clamp(0.0, 1.0);
+          controller.panBy(Offset(-p * scrollableX - controller.offset.dx, 0));
+        }
+
+        out.add(Positioned(
+          left: 0,
+          right: showsY ? strip : 0,
+          bottom: 0,
+          height: strip,
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hScrollbarHover = true),
+            onExit: (_) => setState(() => _hScrollbarHover = false),
+            child: Listener(
+              // The same claim the vertical track makes, for the same reason:
+              // without it a drag along the bottom edge also drew a marquee on
+              // the page behind it.
+              onPointerDown: (e) => app.claimedPointers.add(e.pointer),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (d) => jumpTo(d.localPosition.dx),
+                onHorizontalDragStart: (_) =>
+                    setState(() => _hScrollbarDrag = true),
+                onHorizontalDragUpdate: (d) => controller.panBy(
+                    Offset(-d.delta.dx * scrollableX / range, 0)),
+                onHorizontalDragEnd: (_) =>
+                    setState(() => _hScrollbarDrag = false),
+                onHorizontalDragCancel: () =>
+                    setState(() => _hScrollbarDrag = false),
+                child: Container(
+                  color: context.surfaces.border
+                      .withValues(alpha: live ? .55 : .35),
+                ),
+              ),
+            ),
+          ),
+        ));
+        out.add(Positioned(
+          left: margin + progress * range,
+          bottom: 2,
+          child: IgnorePointer(
+            child: Container(
+              width: thumbW,
+              height: 8,
+              decoration: BoxDecoration(
+                color: _hScrollbarDrag
+                    ? Theme.of(context).colorScheme.primary
+                    : (context.surfaces.textSecondary)
+                        .withValues(alpha: _hScrollbarHover ? .85 : .55),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+        ));
+      }
+    }
+
+    return out;
   }
 
   // ── Wheel / trackpad ────────────────────────────────────────────────────
@@ -2026,18 +2423,91 @@ class _PageCanvasState extends State<PageCanvas> {
                               child: CustomPaint(
                                 size: Size.zero,
                                 painter: InkPainter(visibleStrokes,
-                                    wet: _wet,
                                     moving: movingStrokes,
                                     movingOffset: app.dragOffset,
-                                    // Per-point repaint without widget rebuild,
-                                    // for wet ink and for a drag alike.
-                                    repaint: Listenable.merge(
-                                        [_wetTick, app.dragOffset]),
+                                    // Only a drag repaints this layer. The wet
+                                    // stroke lives one layer up, so a pen sample
+                                    // no longer re-draws every committed stroke
+                                    // on the page. See the layer below.
+                                    repaint: app.dragOffset,
                                     // Theme default for "auto" strokes: dark
                                     // ink on light pages, light ink on dark.
                                     autoColor: context.surfaces.textStrong,
                                     // …except where the page is not what is
                                     // underneath. See [InkPainter.overDocument].
+                                    documentRects: app.documentRects,
+                                    overDocument: OnoteColors.inkOnDocument),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // **What has settled, on a layer of its own.**
+                        //
+                        // The pieces of a long stroke were already solved once
+                        // and kept - but they were still DRAWN once per pen
+                        // sample: sixty filled antialiased paths on a
+                        // page-long scribble, every hundredth of a second.
+                        // That is the lag a dense full-page stroke produces.
+                        // Behind its own repaint boundary this layer is
+                        // composited from cache and only invalidated when
+                        // another piece bakes, so the per-sample cost is the
+                        // live end and nothing else. See [WetSettledPainter].
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size.zero,
+                                painter: WetSettledPainter(
+                                  stroke: _wet,
+                                  cache: _wet == null
+                                      ? null
+                                      : InkPainter.cacheFor(_wet!),
+                                  autoColor: context.surfaces.textStrong,
+                                  documentRects: app.documentRects,
+                                  overDocument: OnoteColors.inkOnDocument,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // **The wet stroke, on a layer of its own.**
+                        //
+                        // The reported symptom: handwriting that lags and does
+                        // not feel smooth. Everything above was already
+                        // tuned — no `setState` per sample (`_wetTick`), and
+                        // solved outlines cached per `Stroke` object — but all
+                        // of it shared ONE `InkPainter` with the wet stroke,
+                        // and one painter is one layer. So a repaint for a
+                        // single new pen point re-issued a `drawPath` for every
+                        // committed stroke on the page: a lecture page of
+                        // handwriting is hundreds of filled antialiased paths,
+                        // and that raster work is what the pen was waiting on.
+                        //
+                        // Splitting the wet stroke out means a sample now costs
+                        // one path, and the committed ink underneath is rastered
+                        // once and left alone until something actually changes it
+                        // (a stroke committed, a block dragged, a zoom).
+                        //
+                        // Last in the stack, so it still paints over everything,
+                        // and fed the same `autoColor`/`documentRects`/
+                        // `overDocument` as the layer below — the wet stroke is
+                        // part of the same stroke it will become on the lift, so
+                        // it must not change colour halfway through.
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          child: IgnorePointer(
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size.zero,
+                                painter: InkPainter(const <Stroke>[],
+                                    wet: _wet,
+                                    // Per-point repaint without a widget
+                                    // rebuild: this is the whole wet path.
+                                    repaint: _wetTick,
+                                    autoColor: context.surfaces.textStrong,
                                     documentRects: app.documentRects,
                                     overDocument: OnoteColors.inkOnDocument),
                               ),
@@ -2103,8 +2573,33 @@ class _PageCanvasState extends State<PageCanvas> {
                         // however doesnt show the outline as it gets drawn."*
                         lasso: _lasso == null ? null : List.of(_lasso!),
                         eraserAt: _eraserAt,
+                        eraserRadiusPage: app.eraserSize,
                         color: Theme.of(context).colorScheme.primary,
                         halo: context.surfaces.canvas,
+                      ),
+                    ),
+                  ),
+                ),
+                // **Our own pointer, on its own layer.** A phone or tablet
+                // that hides the system cursor for an external pen tablet has
+                // nothing else saying where the nib will land (Samsung does
+                // exactly that). Separate from the overlay above on purpose:
+                // it moves once per pen sample, and nothing else on the page
+                // has any reason to repaint when it does.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    // **Its own boundary, or it drags the overlay with it.**
+                    // Two CustomPaints in one Stack share one layer, so a pen
+                    // sample repainting the ring repainted the eraser's ring,
+                    // the lasso and the marquee too - which is exactly what
+                    // `eraser_ring_test` counts.
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: HoverPointerPainter(
+                          hoverAt: _hoverAt,
+                          color: Theme.of(context).colorScheme.primary,
+                          halo: context.surfaces.canvas,
+                        ),
                       ),
                     ),
                   ),
@@ -2230,6 +2725,8 @@ class _PageCanvasState extends State<PageCanvas> {
           _endOrRebasePinch();
           _endHoldToErase();
           _gestureErase = false;
+          _gesturePan = false;
+          _panFrom = null;
           _noteEraser(null);
           _cancelWetStroke();
         },
@@ -2251,6 +2748,7 @@ class _PageCanvasState extends State<PageCanvas> {
     canvas = Stack(fit: StackFit.passthrough, children: [
       canvas,
       if (_spacePanArmed) Positioned.fill(child: _spacePanLayer()),
+      if (app.tool == Tool.hand) Positioned.fill(child: _handPanLayer()),
     ]);
 
     // **A page dragged out of the navigator and onto this one becomes a
@@ -2409,7 +2907,12 @@ class _PageCanvasState extends State<PageCanvas> {
       onPointerHover: (e) {
         _stylusProximity(e);
         _noteEraser(e.localPosition);
+        _noteHover(e);
       },
+      // A nib on the page is not hovering: the ring goes the moment the stroke
+      // starts, and comes back on the next hover after the lift.
+      onPointerDown: (_) => _hoverDown(),
+      onPointerCancel: (_) => _hoverDown(),
       // **Trackpad pan/pinch, claim-checked exactly like a mouse drag.**
       //
       // Reported: scrolling and zooming inside a graph moved the PAGE
@@ -2469,12 +2972,15 @@ class _PageCanvasState extends State<PageCanvas> {
           _noteEraser(null);
         },
         cursor: switch (app.tool) {
+          // A held side button says what this drag will do, before it starts.
+          _ when _penPanHeld => SystemMouseCursors.grab,
           // The button held means erase, whatever tool is selected.
           _ when _penErasing => SystemMouseCursors.cell,
           Tool.text => SystemMouseCursors.text,
           Tool.pen || Tool.highlighter => SystemMouseCursors.precise,
           Tool.eraser => SystemMouseCursors.cell,
           Tool.lasso => SystemMouseCursors.precise,
+          Tool.hand => SystemMouseCursors.grab,
           _ => MouseCursor.defer,
         },
         child: canvas,
@@ -2515,6 +3021,8 @@ class _PagePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Timed for the instrumented build only — see `core/perf_probe.dart`.
+    final sw = PerfProbe.mark('page');
     final pageColor = surfaces.canvas;
     final paper = sheet;
     if (paper != null) {
@@ -2548,12 +3056,14 @@ class _PagePainter extends CustomPainter {
         if (y < 0 || y > size.height) continue;
         canvas.drawLine(Offset(topLeft.dx, y), Offset(topLeft.dx + w, y), edge);
       }
+      PerfProbe.done('page', sw);
       return;
     }
     // Seamless: the whole viewport is the page colour — one consistent
     // surface at every zoom (the backdrop and page are the same thing).
     canvas.drawRect(Offset.zero & size, Paint()..color = pageColor);
     _paintPattern(canvas, size);
+    PerfProbe.done('page', sw);
   }
 
   void _paintPattern(Canvas canvas, Size size) {
@@ -2649,6 +3159,58 @@ class _DragGridPainter extends CustomPainter {
 /// Public only so a test can read [debugPaints]: whether the loop somebody is
 /// drawing appears under their pointer is not a thing a widget test can see,
 /// and counting repaints is.
+/// **Where a hovering pen will land, when the system will not say.**
+///
+/// Samsung draws no system cursor for an external pen tablet over OTG, so the
+/// tablet works, the pressure arrives when the nib touches - and until it does
+/// there is nothing on the screen saying where the stroke will start. This is
+/// the pointer: a small hollow ring with a contrasting halo under it, so it
+/// reads over a white page, a photograph and a dark page alike.
+///
+/// On its own layer, repainted from its own notifier, because it moves once per
+/// pen sample and nothing else on the page changes when it does. Deliberately
+/// small and hollow: the person is about to write at its centre, and a disc
+/// would hide the ink that lands there.
+class HoverPointerPainter extends CustomPainter {
+  HoverPointerPainter({
+    required this.hoverAt,
+    required this.color,
+    required this.halo,
+  }) : super(repaint: hoverAt);
+
+  final ValueNotifier<Offset?> hoverAt;
+  final Color color;
+
+  /// Drawn under the ring so it reads on any background. The page's own
+  /// colour, so it is white on a light page and near-black on a dark one.
+  final Color halo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final at = hoverAt.value;
+    if (at == null) return;
+    canvas.drawCircle(
+        at,
+        kHoverRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2
+          ..color = halo.withValues(alpha: .85));
+    canvas.drawCircle(
+        at,
+        kHoverRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = color.withValues(alpha: .9));
+    canvas.drawCircle(at, 1.3, Paint()..color = color.withValues(alpha: .9));
+  }
+
+  @override
+  bool shouldRepaint(covariant HoverPointerPainter old) =>
+      old.hoverAt != hoverAt || old.color != color || old.halo != halo;
+}
+
 class OverlayPainter extends CustomPainter {
   OverlayPainter({
     required this.controller,
@@ -2658,6 +3220,7 @@ class OverlayPainter extends CustomPainter {
     required this.color,
     required this.halo,
     required this.eraserAt,
+    required this.eraserRadiusPage,
     this.inkShift,
   }) : super(repaint: Listenable.merge([eraserAt, inkShift]));
 
@@ -2684,6 +3247,11 @@ class OverlayPainter extends CustomPainter {
   /// stroke uses.
   final ValueNotifier<Offset?> eraserAt;
 
+  /// **How big the eraser is, in page units.** The ring is this times the
+  /// zoom, so it grows with the page it is erasing. One number shared with
+  /// `_eraseAt`, so what is drawn and what is rubbed can never disagree.
+  final double eraserRadiusPage;
+
   /// How far a drag has carried the selection so far (page space). The dashed
   /// box follows it at paint time, as the ink inside it does.
   final ValueListenable<Offset>? inkShift;
@@ -2694,25 +3262,30 @@ class OverlayPainter extends CustomPainter {
     final rub = eraserAt.value;
     if (rub != null) {
       // Faint, and a ring rather than a disc: it has to say where the edge is
-      // without hiding the ink it is about to take. The radius does not scale
-      // with zoom because the eraser does not either — `_eraseAt` divides by
-      // the scale, which is the same thing said the other way round.
+      // without hiding the ink it is about to take.
+      //
+      // **Drawn at the page size times the zoom**, which is the whole of the
+      // reported bug: the eraser is a size on the page, so zooming in must make
+      // the ring bigger on the glass, exactly as the ink around it grows. A
+      // screen-fixed ring said "this much of your screen", which is not what
+      // the eraser takes.
+      final rubRadius = eraserRadiusPage * controller.scale;
       canvas.drawCircle(
           rub,
-          kEraserRadius,
+          rubRadius,
           Paint()
             ..style = PaintingStyle.fill
             ..color = color.withValues(alpha: .07));
       canvas.drawCircle(
           rub,
-          kEraserRadius,
+          rubRadius,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.5
             ..color = halo.withValues(alpha: .8));
       canvas.drawCircle(
           rub,
-          kEraserRadius,
+          rubRadius,
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1
@@ -2801,6 +3374,7 @@ class OverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant OverlayPainter old) =>
       old.eraserAt != eraserAt ||
+      old.eraserRadiusPage != eraserRadiusPage ||
       old.marquee != marquee ||
       old.inkSelections.length != inkSelections.length ||
       old.lasso != lasso ||

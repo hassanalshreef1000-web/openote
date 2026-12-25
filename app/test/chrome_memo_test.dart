@@ -50,11 +50,15 @@ const _actionsOnly = {
   'applyTextColor', 'applyHighlightColor', 'toggleHighlight',
   'insertFlashcard',
   'recolorSelectedInk', 'redo', 'refresh', 'rememberCustomColor',
-  'setPenButton', 'clearFormatting', 'insertLineBelow', 'setLineStyle',
+  'setPenButton', 'setBarDock', 'clearFormatting', 'insertLineBelow',
+  'setLineStyle',
   'setInkShape',
   'setActiveBlockFont',
   'setActiveBlockFontSize', 'setAngleMode', 'setBackground', 'setEraserMode',
   'setInkColor', 'setPageLayout', 'setPickingInkColor', 'setTagDue', 'setTool',
+  // Called from the size control's picker; what it SETS is `eraserSize`, which
+  // is in memoInputs.
+  'setEraserSize',
   'togglePageOverview', 'toggleReview',
   'setTouchDrawing', 'toggleFind', 'toggleLinePrefix',
   'toggleList', 'togglePlannerPanel', 'toggleSnap', 'toggleStudyPanel',

@@ -31,6 +31,7 @@ import 'font_picker.dart';
 import 'icon_tap.dart';
 import '../model/models.dart' show PaperSize;
 import 'phone_shell.dart' show isPhoneWidth;
+import 'phone_toolbar_sheet.dart';
 import 'insert_catalog.dart';
 import 'object_face.dart';
 import 'settings_dialog.dart';
@@ -47,6 +48,12 @@ import '../canvas/ink_shapes.dart';
 class CommandBar extends StatefulWidget {
   const CommandBar({super.key, required this.app});
   final AppState app;
+
+  /// How wide the bar is when it is docked to a side (§7d): one column of icon
+  /// buttons. The shell asks for the same number when it works out how much
+  /// room the page will have, so the two cannot disagree about what the bar
+  /// costs.
+  static const verticalWidth = 56.0;
 
   @override
   State<CommandBar> createState() => _CommandBarState();
@@ -210,6 +217,15 @@ class _CommandBarState extends State<CommandBar>
   static const _tabCount = 4;
   static const _tabPage = 3;
 
+  /// The four tabs' icons. One list, so the band, the side bar and the phone
+  /// cannot disagree about which icon means which tab.
+  static const _tabIcons = [
+    Icons.text_fields,
+    Icons.add_circle_outline,
+    Icons.edit_outlined,
+    Icons.description_outlined,
+  ];
+
   /// **The equation somebody tabbed away from**, if any — the one way to look
   /// at Home's formatting without closing the equation first.
   ///
@@ -281,6 +297,9 @@ class _CommandBarState extends State<CommandBar>
         app.penSize,
         app.touchDrawing,
         app.eraserMode,
+        // The eraser's own page-unit size: the Draw tab's size control shows
+        // whichever tool is in hand, so this reaches the screen.
+        app.eraserSize,
         app.hasInkSelection,
         app.findOpen,
         app.showStudyPanel,
@@ -315,6 +334,9 @@ class _CommandBarState extends State<CommandBar>
         app.pageProps.layout,
         app.pageProps.paperSize,
         app.pageProps.landscape,
+        // Where the bar sits: the whole shape of what is built, so a change
+        // here must not be left to the memo (§7d).
+        app.barDock,
       ];
 
   static int _mask<T>(Set<T> on, List<T> all) {
@@ -331,6 +353,7 @@ class _CommandBarState extends State<CommandBar>
     final l = L.of(context);
     final tabs = _tabNames(l);
     if (isPhoneWidth(context)) return _phoneBar(context, scheme, l, tabs);
+    if (app.barDock.vertical) return _verticalBar(context, scheme, l, tabs);
     return Container(
       decoration: BoxDecoration(
         color: scheme.surface,
@@ -408,6 +431,18 @@ class _CommandBarState extends State<CommandBar>
                         ? null
                         : () => setState(() => _tabbedAwayFrom = null),
                   ),
+                // **Where the bar sits, on the bar.** The owner asked for
+                // this as something he chooses rather than a default
+                // somebody picks for him, so the way to change it is on the
+                // bar itself and not only three clicks into Settings. Both
+                // go through [AppState.setBarDock], so they cannot disagree.
+                //
+                // Here, at the end of the tabs, rather than among the
+                // trailing commands: it is a control about the row it sits
+                // in, not a command on the page. (It went into the phone's
+                // tab row by mistake on the first pass — the phone shell is
+                // meant to be untouched, and the band had no button at all.)
+                if (!isPhoneWidth(context)) _dockButton(context, l),
                 if (!isPhoneWidth(context)) const Spacer(),
                 // The trailing cluster COMPACTS rather than scrolling.
                 //
@@ -626,12 +661,7 @@ class _CommandBarState extends State<CommandBar>
   /// they are drawn.
   Widget _phoneBar(
       BuildContext context, ColorScheme scheme, L l, List<String> tabs) {
-    const icons = [
-      Icons.text_fields,
-      Icons.add_circle_outline,
-      Icons.edit_outlined,
-      Icons.description_outlined,
-    ];
+    const icons = _tabIcons;
     // A phone held sideways has no height to spare: one row, with the four tabs
     // as plain icons at its end, so the page keeps the screen.
     final sideways = MediaQuery.sizeOf(context).height < 480;
@@ -758,6 +788,200 @@ class _CommandBarState extends State<CommandBar>
     );
   }
 
+  // ── Docked to a side: the same bar, the other way round ──────────────────
+
+  /// **The bar as a column**, for a window that docks it to an edge.
+  ///
+  /// The same four tabs, the same undo and redo, the same controls for the tab
+  /// you are on — laid out the other way round, so the page keeps its full
+  /// height and gives up a column instead. Undo, redo and the tabs are a strip
+  /// down the side; the tab's controls scroll under them.
+  ///
+  /// Nothing is decided here that is not decided in the band: [_tab],
+  /// [_controlsFor] and [AppState.barDock] are the only inputs, so the two
+  /// layouts cannot drift apart in what they offer. The one thing that is
+  /// different is the FORM of a control — see [_verticalFace].
+  Widget _verticalBar(
+      BuildContext context, ColorScheme scheme, L l, List<String> tabs) {
+    // The hairline goes on the edge that faces the page, whichever it is.
+    final edge = app.barDock == BarDock.right
+        ? Border(left: BorderSide(color: Theme.of(context).dividerColor))
+        : Border(right: BorderSide(color: Theme.of(context).dividerColor));
+    return Container(
+      width: CommandBar.verticalWidth,
+      decoration: BoxDecoration(color: scheme.surface, border: edge),
+      child: Column(children: [
+        const SizedBox(height: 4),
+        _MiniIcon(
+            icon: Icons.undo,
+            tooltip: l.barUndo,
+            onPressed: app.canUndo ? app.undo : null),
+        _MiniIcon(
+            icon: Icons.redo,
+            tooltip: l.barRedo,
+            onPressed: app.canRedo ? app.redo : null),
+        _vDivider(context),
+        for (var i = 0; i < _tabCount; i++)
+          IconTap(
+            icon: _tabIcons[i],
+            label: tabs[i],
+            size: 22,
+            width: 44,
+            height: 40,
+            selected: _tab == i,
+            onPressed: i == 1
+                // Insert and Page are sheets here too, not rows to scroll
+                // along: the sheet is the same one the band opens.
+                ? () => _showInsertSheet(context)
+                : i == _tabPage
+                    ? () => _showPageSheet(context)
+                    : () => setState(() {
+                          _tab = i;
+                          _tabbedAwayFrom =
+                              objectFaceOf(app) == ObjectFace.equation
+                                  ? app.activeMath
+                                  : null;
+                        }),
+          ),
+        _vDivider(context),
+        Expanded(
+          child: ScrollConfiguration(
+            behavior: const _ToolbarScroll(),
+            child: SingleChildScrollView(
+              child: Column(children: _verticalFace(context)),
+            ),
+          ),
+        ),
+        _vDivider(context),
+        _dockButton(context, l),
+        const SizedBox(height: 4),
+      ]),
+    );
+  }
+
+  /// The hairline between groups, turned on its side for the column.
+  Widget _vDivider(BuildContext context) => Container(
+        height: 1,
+        width: 32,
+        margin: const EdgeInsets.symmetric(vertical: 5),
+        color: Theme.of(context).dividerColor,
+      );
+
+  /// The current tab's controls as a column of icon buttons.
+  ///
+  /// Every control becomes one button: the one that opens its own submenu
+  /// where it has one (style, font size, colour, shapes, pen size, the
+  /// eraser's modes, an insert item's extras), or its own action where it does
+  /// not (a tool, Find, Study). Their inline forms are ROWS — a strip of
+  /// swatches, a two-by-three grid of shapes — and a 56px column has no room
+  /// for a row, so the menu form is the honest one here. It is also not a
+  /// second way of doing anything: it is the same form the band already folds
+  /// a control into when a window is too narrow for names ([CompactingToolbar]
+  /// and its More menu).
+  ///
+  /// **A control that cannot act right now is still shown, greyed.** The
+  /// band greys bold when the caret is not in a text box; the column used to
+  /// drop it instead, which lost bold, the lists and the colours from a
+  /// docked bar until you clicked into text — and made the column's contents
+  /// move under the pointer as the caret moved. A hint (`foldable == false`)
+  /// is the one thing left out: it explains something that is not there.
+  List<Widget> _verticalFace(BuildContext context) {
+    final out = <Widget>[];
+    var divider = false;
+    for (final c in _controlsFor(context, _tab)) {
+      if (c.isSeparator) {
+        divider = out.isNotEmpty;
+        continue;
+      }
+      final items = c.submenu;
+      final Widget? w;
+      if (items != null) {
+        w = _tip(
+          c.label,
+          MenuAnchor(
+            builder: (context, controller, _) => IconTap(
+              icon: c.icon,
+              label: c.label,
+              size: 20,
+              width: 44,
+              height: 40,
+              selected: c.selected,
+              onPressed: () =>
+                  controller.isOpen ? controller.close() : controller.open(),
+            ),
+            menuChildren: [
+              for (final s in items)
+                MenuItemButton(
+                  leadingIcon: Icon(s.icon, size: 18),
+                  onPressed: s.onPressed,
+                  child: Text(s.label),
+                ),
+            ],
+          ),
+        );
+      } else if (c.foldable) {
+        w = _tip(
+          c.label,
+          IconTap(
+            icon: c.icon,
+            label: c.label,
+            size: 20,
+            width: 44,
+            height: 40,
+            selected: c.selected,
+            onPressed: c.onPressed,
+          ),
+        );
+      } else {
+        // A hint, not a control: it explains a thing that is not there.
+        w = null;
+      }
+      if (w == null) continue;
+      if (divider) out.add(_vDivider(context));
+      divider = false;
+      out.add(w);
+    }
+    return out;
+  }
+
+  /// A bubble for a bar that has no room to say anything in words.
+  ///
+  /// [IconTap] deliberately has no tooltip — the band names its buttons and
+  /// the tooltip would only repeat them. In the column nothing is named, so
+  /// the words have to come from somewhere, and this is that somewhere.
+  Widget _tip(String text, Widget child) =>
+      Tooltip(message: text, waitDuration: const Duration(milliseconds: 400), child: child);
+
+  /// The three positions, as a menu — the bar's own way to change where it
+  /// sits, and the same choice Settings ▸ Appearance offers as a row.
+  Widget _dockButton(BuildContext context, L l) {
+    return _tip(l.barDockMenu, MenuAnchor(
+      builder: (context, controller, _) => _MiniIcon(
+        icon: Icons.view_sidebar_outlined,
+        tooltip: l.barDockMenu,
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+      ),
+      menuChildren: [
+        for (final d in BarDock.values)
+          MenuItemButton(
+            leadingIcon: Icon(
+                d == BarDock.asIsNow
+                    ? Icons.view_agenda_outlined
+                    : d == BarDock.left
+                        ? Icons.align_horizontal_left
+                        : Icons.align_horizontal_right,
+                size: 18),
+            trailingIcon: app.barDock == d
+                ? const Icon(Icons.check, size: 16)
+                : null,
+            onPressed: () => app.setBarDock(d),
+            child: Text(d.label(l)),
+          ),
+      ],
+    ));
+  }
+
   // ── Phone: the short Write strip, and the two sheets ─────────────────────
 
   /// **Put the keyboard away while a sheet is open.** The box being written in
@@ -771,38 +995,17 @@ class _CommandBarState extends State<CommandBar>
     });
   }
 
-  /// What is wanted at a glance while typing, and nothing else: bold, italic,
-  /// underline, bullets, a checklist, a tag, and **Aa**, which opens everything
-  /// the desktop row has. The desktop row is about twenty-five controls wide;
-  /// on a phone that is a scroll to reach most of them.
+  /// What is left at the foot of the screen while writing: **Aa**, which opens
+  /// everything the desktop row has, and — while the keyboard is up — a way to
+  /// put it away.
+  ///
+  /// The tools themselves are not here any more. They are down the left edge,
+  /// in [PhoneToolRail]: a thumb reaches them without the row scrolling, and
+  /// every tool he has chosen is on the screen at once rather than off the far
+  /// end of a horizontal strip.
   Widget _phoneHomeRow(BuildContext context) {
     final l = L.of(context);
-    final canFormat = app.canFormatText;
-    final active = app.marksAtCaret();
-    Widget fmt(IconData icon, String tip, VoidCallback fn, [MdInline? mark]) =>
-        IconTap(
-          icon: icon,
-          label: tip,
-          size: 20,
-          width: 40,
-          height: 44,
-          selected: mark != null && active.contains(mark),
-          onPressed: canFormat ? fn : null,
-        );
-    return Row(children: [
-      fmt(Icons.format_bold, l.barBold, () => app.wrapSelection('**'),
-          MdInline.bold),
-      fmt(Icons.format_italic, l.barItalic, () => app.wrapSelection('*'),
-          MdInline.italic),
-      fmt(Icons.format_underlined, l.barUnderline,
-          () => app.wrapSelection('++'), MdInline.underline),
-      const _Div(),
-      fmt(Icons.format_list_bulleted, l.barBulletList,
-          () => app.toggleList(ListKind.bullet)),
-      fmt(Icons.check_box_outlined, l.barCheckbox,
-          () => app.toggleList(ListKind.checkbox)),
-      _TagButton(app: app),
-      const _Div(),
+    return Row(mainAxisSize: MainAxisSize.min, children: [
       // Everything else: headings, the rest of the styles, lists, colours,
       // font and size.
       IconTap(
@@ -942,6 +1145,19 @@ class _CommandBarState extends State<CommandBar>
                       app.togglePageOverview();
                     },
                   ),
+                  // **His tool row, from the sheet he is looking at.** The
+                  // Page sheet is where the page's own settings live on a
+                  // phone, and the row is the page's furniture; Settings has
+                  // the same entry, because that is where people look first.
+                  _SheetTile(
+                    width: null,
+                    icon: Icons.build_outlined,
+                    label: l.phoneToolbar,
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      showPhoneToolbarSheet(context, app);
+                    },
+                  ),
                 ]),
                 const SizedBox(height: 8),
               ]),
@@ -953,6 +1169,53 @@ class _CommandBarState extends State<CommandBar>
   }
 
   /// Everything the Write row has, in a sheet, in groups with big targets.
+  /// **One size control, for whichever tool is in hand.**
+  ///
+  /// The eraser has its own size in page units ([AppState.eraserSize]) and the
+  /// pen has [AppState.penSize]. Until this existed the Draw tab always showed
+  /// the PEN's size, so with the eraser in hand changing it did nothing at all
+  /// - reported as *"you change its size that doesn't appear"*. The eraser's
+  /// presets are HasanMajid/open-note's (MIT), which sizes its eraser the same
+  /// way; see `canvas/eraser_service.dart`.
+  ///
+  /// No exact-size slider for the eraser: that dialog is written around
+  /// `penSize` and its dot preview, and a slider for a radius would need its
+  /// own dialog for no gain - the four presets cover the range people use.
+  ToolbarControl _sizeControl(BuildContext context, L l) {
+    final eraser = app.tool == Tool.eraser;
+    final sizes = eraser ? kEraserSizes : kPenSizes;
+    void pick(double v) {
+      if (eraser) {
+        app.setEraserSize(v);
+      } else {
+        app.penSize = v;
+        app.refresh();
+      }
+    }
+
+    return namedControl(
+      context,
+      icon: Icons.line_weight,
+      label: l.drawSize,
+      dropdown: true,
+      inline: PenSizeButton(
+        app: app,
+        sizes: sizes,
+        label: _penSizeLabel,
+        value: eraser ? app.eraserSize : null,
+        onPicked: eraser ? pick : null,
+        onExact: eraser ? null : (c) => _showExactPenSize(c, app),
+      ),
+      submenu: [
+        for (final v in sizes)
+          ToolbarSubmenuItem(
+              icon: Icons.line_weight,
+              label: _penSizeLabel(v),
+              onPressed: () => pick(v)),
+      ],
+    );
+  }
+
   void _showFormatSheet(BuildContext context) {
     _hideKeyboard();
     final l = L.of(context);
@@ -1518,6 +1781,10 @@ class _CommandBarState extends State<CommandBar>
           glyph: const _EraserGlyph()),
       tool(Tool.lasso, l.drawLasso, l.barToolLasso,
           icon: Icons.gesture_outlined),
+      // **The one tool that works with no button and no keyboard.** It pans
+      // with a pen, a finger or a mouse, which is the only way to move the
+      // page on a tablet whose pen has no side button.
+      tool(Tool.hand, l.drawHand, l.barToolHand, icon: Icons.pan_tool_outlined),
       _divider,
       // Two rows of three, so six shapes cost the width of three.
       ToolbarControl(
@@ -1593,28 +1860,7 @@ class _CommandBarState extends State<CommandBar>
       if (app.pickingInkColor)
         _hint(context, l.barInkPickingHint)
       else
-        namedControl(
-          context,
-          icon: Icons.line_weight,
-          label: l.drawSize,
-          dropdown: true,
-          inline: PenSizeButton(
-            app: app,
-            sizes: kPenSizes,
-            label: _penSizeLabel,
-            onExact: (c) => _showExactPenSize(c, app),
-          ),
-          submenu: [
-            for (final v in kPenSizes)
-              ToolbarSubmenuItem(
-                  icon: Icons.line_weight,
-                  label: _penSizeLabel(v),
-                  onPressed: () {
-                    app.penSize = v;
-                    app.refresh();
-                  }),
-          ],
-        ),
+        _sizeControl(context, l),
       // What a tool needs while it is in hand. Transient: these come and go
       // with the tool, so they never decide whether the names fit.
       if (app.tool == Tool.eraser) ...[
@@ -2638,6 +2884,13 @@ class _EquationTab extends StatelessWidget {
 
 const List<double> kPenSizes = [1, 2.5, 5, 8];
 
+/// The eraser's presets, in PAGE units (a radius).
+///
+/// The same four sizes HasanMajid/open-note offers (MIT): a nib-sized one for
+/// tidying a letter, two middle ones for words, and a big one for clearing a
+/// page of imported handwriting.
+const List<double> kEraserSizes = [8, 16, 28, 45];
+
 /// One thickness, drawn at that thickness.
 
 /// `2.5`, but `5` rather than `5.0` — a thickness reads as a number, not as a
@@ -2877,6 +3130,147 @@ class _SheetTile extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// **The phone's tools, down the left edge where the thumb already is.**
+///
+/// The strip at the foot of the screen was a row, and a row is a promise the
+/// phone cannot keep: six tools fill it, a seventh sits off the end, and the
+/// only way to reach the rest is to drag the row sideways with the hand that is
+/// supposed to be writing. The owner's words, with a screenshot of a desktop
+/// rail beside them: *"I want it to be on the left side easy to reach by finger
+/// and all of them are showing up not that I have to drag them to see the other
+/// side of tool bar."*
+///
+/// So: a column at the left edge, every tool in [AppState.phoneTools] drawn at
+/// once, and nothing in it scrolls. How tall each button is comes from the
+/// height the rail has and the number of tools in it ([extentFor]) rather than
+/// being fixed, and that is what makes "all of them" true on a small phone as
+/// well as a large one: nine tools still fit, they are simply closer together.
+///
+/// It lies **on** the page rather than beside it. The page is the thing being
+/// written on and it keeps its full width; the rail is one finger wide, so what
+/// it costs is a margin. It is drawn over the ink, so it takes the taps that
+/// land on it and passes nothing through to the canvas underneath.
+class PhoneToolRail extends StatelessWidget {
+  const PhoneToolRail({super.key, required this.app});
+  final AppState app;
+
+  /// One finger wide. Narrower than the docked desktop bar (56) because that
+  /// one takes a column out of the window and this one only sits over the page.
+  static const double width = 52;
+
+  /// The tallest a tool may be, and the shortest before a button stops being
+  /// something a finger can hit.
+  static const double maxExtent = 46;
+  static const double minExtent = 24;
+
+  /// How tall one tool may be when [count] of them have to fit in [available].
+  ///
+  /// Clamped at both ends: above [maxExtent] the rail would spend the screen on
+  /// air, below [minExtent] a button is too small to aim at. In between the
+  /// answer is exactly "share the height", which is the whole of the promise
+  /// that nothing has to be scrolled to.
+  static double extentFor(double available, int count) {
+    if (count <= 0 || !available.isFinite) return maxExtent;
+    return (available / count).clamp(minExtent, maxExtent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    // The tools' own state (a mark at the caret, whether text is being edited)
+    // changes without the shell rebuilding, so the rail listens for itself.
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) {
+        final ids = app.phoneTools;
+        if (ids.isEmpty) return const SizedBox.shrink();
+        final canFormat = app.canFormatText;
+        final active = app.marksAtCaret();
+        return LayoutBuilder(builder: (context, cons) {
+          final extent = extentFor(cons.maxHeight, ids.length);
+          Widget fmt(IconData icon, String tip, VoidCallback fn,
+                  [MdInline? mark]) =>
+              IconTap(
+                icon: icon,
+                label: tip,
+                size: extent * 0.48,
+                width: width,
+                height: extent,
+                selected: mark != null && active.contains(mark),
+                onPressed: canFormat ? fn : null,
+              );
+
+          /// One tool from the id he keeps in his list. The ids and their names
+          /// live in `phone_tools.dart`, so the sheet that chooses them and the
+          /// rail agree about what exists without either holding a second copy.
+          Widget? tool(String id) => switch (id) {
+                'bold' => fmt(Icons.format_bold, l.barBold,
+                    () => app.wrapSelection('**'), MdInline.bold),
+                'italic' => fmt(Icons.format_italic, l.barItalic,
+                    () => app.wrapSelection('*'), MdInline.italic),
+                'underline' => fmt(Icons.format_underlined, l.barUnderline,
+                    () => app.wrapSelection('++'), MdInline.underline),
+                'strikethrough' => fmt(Icons.strikethrough_s,
+                    l.barStrikethrough, () => app.wrapSelection('~~'),
+                    MdInline.strike),
+                'bullet' => fmt(Icons.format_list_bulleted, l.barBulletList,
+                    () => app.toggleList(ListKind.bullet)),
+                'numbered' => fmt(Icons.format_list_numbered,
+                    l.barNumberedList, () => app.toggleList(ListKind.numbered)),
+                'checkbox' => fmt(Icons.check_box_outlined, l.barCheckbox,
+                    () => app.toggleList(ListKind.checkbox)),
+                'tag' => _TagButton(app: app),
+                'clear' => fmt(Icons.cleaning_services_outlined,
+                    l.barClearFormatting, app.clearFormatting),
+                _ => null,
+              };
+
+          // A `SingleChildScrollView` that cannot scroll is how the column
+          // refuses to overflow: in the one case where even [minExtent] does
+          // not fit (a very short rail and every tool chosen) the bottom of the
+          // rail is clipped instead of the page being covered in stripes. It is
+          // not a way to reach the tools — nothing here is ever scrolled by
+          // hand.
+          return ClipRect(
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Material(
+                color: scheme.surface.withValues(alpha: 0.94),
+                child: Container(
+                  width: width,
+                  decoration: BoxDecoration(
+                    border: Border(
+                        right: BorderSide(
+                            color: Theme.of(context).dividerColor)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final id in ids)
+                        if (tool(id) case final w?)
+                          SizedBox(
+                            width: width,
+                            height: extent,
+                            child: Center(
+                              child: w is _TagButton
+                                  ? FittedBox(
+                                      fit: BoxFit.scaleDown, child: w)
+                                  : w,
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        });
+      },
     );
   }
 }

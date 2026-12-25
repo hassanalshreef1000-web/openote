@@ -1,0 +1,371 @@
+name: Publish and audit dev-latest
+
+# **One rolling release, and the audit is part of publishing it.**
+#
+# dev-latest is the file people are told to take, so the rule has to be true of
+# whatever is in it: audited as published, with its hash in the run. That was not
+# true while publishing was a manual step and the audit named one dated file — a
+# rebuild from the same source is not byte-identical, so auditing the 0bb1272
+# installer said nothing about a 29f789d one.
+#
+# So publishing lives here. On every push to the branch:
+#
+#   1. `publish` checks that CI for this exact commit has zero failed jobs and
+#      that the Android and Windows patched builds both succeeded. If any of that
+#      is not true it publishes nothing and says why.
+#   2. It then replaces the two assets on the dev-latest release with the ones
+#      those builds produced, and records their SHA-256 in the run.
+#   3. `audit` downloads what was just published, checks it against the hash the
+#      API reports for that asset, installs it, and runs the read audit against
+#      the installed executable — decoy workspace in Documents\Openote, empty
+#      app-data folder, thirty seconds, then Security event 4663.
+#
+# The dated prereleases are untouched by all of this.
+# **Triggered by CI finishing, not by the push.** Publishing has to wait until
+# the commit is green, and a push-triggered job would find CI still running and
+# have to skip. `workflow_run` fires when the CI workflow on this branch
+# completes; the gate below then decides whether this commit may be published.
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: ['patched-build-dev']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+# **One publisher at a time.** Two runs of this at once would delete and upload
+# the same two asset names, and a half-replaced release is worse than one that
+# is briefly a build behind. Queue them instead of cancelling: the newer commit
+# is the one that should end up published.
+concurrency:
+  group: dev-latest-publish
+  cancel-in-progress: false
+
+env:
+  TAG: dev-latest
+  WIN_ASSET: Openote-Setup-Windows.exe
+  AND_ASSET: Openote-Android-arm64.apk
+  # The commit whose build is being published: the one CI just finished for, or
+  # this run's own commit when started by hand.
+  HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.gate.outputs.published }}
+    steps:
+      - name: Gate on this commit being green
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${{ github.repository }}"
+          SHA="$HEAD_SHA"
+          echo "head=$SHA"
+
+          runs=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "$API/actions/runs?head_sha=$SHA&per_page=50")
+
+          # **Zero failed jobs, not a green tick.** A run whose only non-success
+          # jobs are cancelled macOS legs reads as "failure" in the API, and one
+          # whose macOS legs are cancelled reads as "success"; the only thing
+          # that means the same in both cases is the count of failed jobs.
+          ci=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="CI")] | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$ci" ]; then echo "no CI run for this commit yet"; echo "published=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          failed=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "$API/actions/runs/$ci/jobs?per_page=100" \
+            | jq '[.jobs[] | select(.conclusion=="failure")] | length')
+          ok=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "$API/actions/runs/$ci/jobs?per_page=100" \
+            | jq '[.jobs[] | select(.conclusion=="success")] | length')
+          echo "CI run $ci: $ok success, $failed failed"
+          if [ "$failed" -ne 0 ] || [ "$ok" -eq 0 ]; then
+            echo "::error::CI for this commit is not green ($ok success, $failed failed) — publishing nothing"
+            echo "published=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          # **The builds finish after CI does, so wait for them.** CI completing
+          # is what starts this job, and the two patched builds run beside it;
+          # asking immediately would find them still running and skip a commit
+          # that is about to be perfectly publishable.
+          for attempt in $(seq 1 60); do
+            runs=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+              "$API/actions/runs?head_sha=$SHA&per_page=50")
+            android=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="Android patched build")] | sort_by(.created_at) | last | .id // empty')
+            windows=$(echo "$runs" | jq -r '[.workflow_runs[] | select(.name=="Windows patched build")] | sort_by(.created_at) | last | .id // empty')
+            astate=$(echo "$runs" | jq -r --arg id "$android" '[.workflow_runs[] | select(.id|tostring==$id)][0] | "\(.status)/\(.conclusion // "-")"')
+            wstate=$(echo "$runs" | jq -r --arg id "$windows" '[.workflow_runs[] | select(.id|tostring==$id)][0] | "\(.status)/\(.conclusion // "-")"')
+            echo "attempt $attempt: android=$astate windows=$wstate"
+            case "$astate" in completed/*) a_done=1;; *) a_done=0;; esac
+            case "$wstate" in completed/*) w_done=1;; *) w_done=0;; esac
+            if [ "$a_done" = 1 ] && [ "$w_done" = 1 ]; then break; fi
+            sleep 20
+          done
+          if [ "${astate:-}" != "completed/success" ] || [ "${wstate:-}" != "completed/success" ]; then
+            echo "::error::the patched builds for this commit did not both succeed (android=$astate windows=$wstate) — publishing nothing"
+            echo "published=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "android_run=$android" >> "$GITHUB_OUTPUT"
+          echo "windows_run=$windows" >> "$GITHUB_OUTPUT"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Take the two artifacts those builds produced
+        if: steps.gate.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${{ github.repository }}"
+          mkdir -p out
+          for pair in "android:${{ steps.gate.outputs.android_run }}" "windows:${{ steps.gate.outputs.windows_run }}"; do
+            kind=${pair%%:*}; run=${pair##*:}
+            id=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "$API/actions/runs/$run/artifacts" \
+              | jq -r '[.artifacts[] | select(.expired==false)] | first | .id')
+            echo "$kind artifact $id"
+            curl -sL -H "Authorization: Bearer $GH_TOKEN" "$API/actions/artifacts/$id/zip" -o "$kind.zip"
+            mkdir -p "x-$kind" && unzip -q -o "$kind.zip" -d "x-$kind"
+          done
+          cp "$(find x-android -name '*.apk' | head -1)" "out/$AND_ASSET"
+          # The Windows artifact carries a zip that holds the Release folder and
+          # the installer beside it; the installer is the one that is published.
+          inner=$(find x-windows -name '*.zip' | head -1)
+          if [ -n "$inner" ]; then unzip -q -o "$inner" -d x-windows/inner; fi
+          setup=$(find x-windows -name 'Openote-Dev-Setup.exe' | head -1)
+          if [ -z "$setup" ]; then echo "::error::no installer in the Windows artifact"; exit 1; fi
+          cp "$setup" "out/$WIN_ASSET"
+          ( cd out && sha256sum "$WIN_ASSET" "$AND_ASSET" | tee hashes.txt )
+
+      - name: Replace the two assets on dev-latest
+        if: steps.gate.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${{ github.repository }}"
+          rel=$(curl -s -H "Authorization: Bearer $GH_TOKEN" "$API/releases/tags/$TAG")
+          id=$(echo "$rel" | jq -r '.id')
+          if [ "$id" = "null" ]; then echo "::error::no $TAG release"; exit 1; fi
+
+          # Old assets go first: GitHub will not take a second file with a name
+          # that is already on the release, and a half-replaced release is worse
+          # than one that is briefly missing a file.
+          for name in "$WIN_ASSET" "$AND_ASSET"; do
+            for aid in $(echo "$rel" | jq -r --arg n "$name" '.assets[] | select(.name==$n) | .id'); do
+              echo "deleting old $name ($aid)"
+              curl -s -X DELETE -H "Authorization: Bearer $GH_TOKEN" "$API/releases/assets/$aid"
+            done
+          done
+          for name in "$WIN_ASSET" "$AND_ASSET"; do
+            curl -s -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @"out/$name" \
+              "https://uploads.github.com/repos/${{ github.repository }}/releases/$id/assets?name=$name" \
+              | jq -r '"uploaded \(.name) \(.size) \(.state)"'
+          done
+          curl -s -X PATCH -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -d "{\"body\":\"The newest Openote dev build, kept in this one place so there is a single file to take. It is a build under test, not a finished release.\n\nWindows: Openote-Setup-Windows.exe installs Openote Dev for the current user (%LOCALAPPDATA%\\\\Programs\\\\OpenoteDev) and puts it in the Start menu.\nAndroid: Openote-Android-arm64.apk is an arm64 sideload build, signed with the debug key, application id com.example.openote.\n\nBuilt from commit ${HEAD_SHA:0:7} on patched-build-dev, and audited as published by the run that published it.\n\nThe dated releases (patched-2026-12-24, patched-2026-12-25, patched-2026-12-25b) are older builds kept for history. They are not updated.\"}" \
+            "$API/releases/$id" > /dev/null
+          echo 'dev-latest now carries this commit'
+
+      - name: Record the hashes in the run
+        if: steps.gate.outputs.published == 'true'
+        run: |
+          set -euo pipefail
+          { echo '### dev-latest published'; echo; echo "commit $HEAD_SHA"; echo; echo '```'; cat out/hashes.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  audit:
+    needs: publish
+    if: needs.publish.outputs.published == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      # **The file that is actually published, checked against what the API says
+      # it is.** No hand-copied hash: the release asset's own digest is the
+      # reference, so this cannot audit a different build from the one people
+      # download.
+      - name: Download the dev-latest installer and check it against the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          New-Item -ItemType Directory -Force -Path $state | Out-Null
+          $api = "https://api.github.com/repos/${{ github.repository }}"
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $asset = (Invoke-RestMethod -Headers $headers "$api/releases/tags/dev-latest").assets |
+            Where-Object { $_.name -eq 'Openote-Setup-Windows.exe' } | Select-Object -First 1
+          if (-not $asset) { throw 'dev-latest has no Openote-Setup-Windows.exe' }
+          $setup = Join-Path $state 'Openote-Setup-Windows.exe'
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $setup -UseBasicParsing
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "asset: $($asset.name)"
+          "bytes: $((Get-Item $setup).Length) (API says $($asset.size))"
+          "sha256: $hash"
+          "API digest: $($asset.digest)"
+          if ((Get-Item $setup).Length -ne $asset.size) { throw "size differs from the release: $((Get-Item $setup).Length) vs $($asset.size)" }
+          if ($asset.digest -and $asset.digest -ne "sha256:$hash") { throw "sha256 differs from the release digest: $hash vs $($asset.digest)" }
+          [ordered]@{ name = $asset.name; bytes = $asset.size; sha256 = $hash; digest = $asset.digest } |
+            ConvertTo-Json | Set-Content (Join-Path $state 'asset.json')
+
+      - name: Install it silently
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $setup = Join-Path $state 'Openote-Setup-Windows.exe'
+          $p = Start-Process -FilePath $setup -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$(Join-Path $state 'install.log')"
+          ) -Wait -PassThru
+          "installer exit code: $($p.ExitCode)"
+          # PrivilegesRequired=lowest, so autopf is LOCALAPPDATA\Programs. Found,
+          # not assumed: the first version of this job looked in Program Files.
+          $candidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\OpenoteDev\openote.exe'),
+            (Join-Path $env:ProgramFiles 'OpenoteDev\openote.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'OpenoteDev\openote.exe')
+          )
+          $exe = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) {
+            if (Test-Path (Join-Path $state 'install.log')) { Get-Content (Join-Path $state 'install.log') -Tail 40 }
+            throw "no openote.exe in any of: $($candidates -join '; ')"
+          }
+          Set-Content -Path (Join-Path $state 'exe-path.txt') -Value $exe -NoNewline
+          "installed exe: $exe"
+          "installed exe sha256: $((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())"
+
+      - name: Set up the decoy, empty the app-data workspace, arm auditing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $docs = [Environment]::GetFolderPath('MyDocuments')
+          $decoy = Join-Path $docs 'Openote'
+          $appData = Join-Path $env:APPDATA 'org.openote\openote-dev\Openote'
+          if (Test-Path $appData) { Remove-Item -Recurse -Force $appData }
+          New-Item -ItemType Directory -Force -Path $decoy | Out-Null
+          Set-Content -Path (Join-Path $decoy 'workspace.json') -NoNewline -Value '{"format":2,"notebooks":[]}'
+          $decoyFile = Get-Item (Join-Path $decoy 'workspace.json')
+          $before = [ordered]@{
+            decoy            = $decoy
+            appData          = $appData
+            decoyHash        = (Get-FileHash $decoyFile.FullName -Algorithm SHA256).Hash
+            decoyAccessTicks = $decoyFile.LastAccessTimeUtc.Ticks
+            decoyFiles       = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
+          }
+          $audit = [ordered]@{ armed = $false; error = $null }
+          try {
+            $out = & auditpol /set /subcategory:"{0CCE921D-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable 2>&1
+            if ($LASTEXITCODE -ne 0) {
+              $out = & auditpol /set /subcategory:"File System" /success:enable /failure:enable 2>&1
+              if ($LASTEXITCODE -ne 0) { throw "auditpol refused: $($out -join ' ')" }
+            }
+            $acl = Get-Acl -Path $decoyFile.FullName -Audit
+            $acl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
+              'Everyone', 'ReadData,ReadAttributes,ReadExtendedAttributes,ReadPermissions', 'Success')))
+            Set-Acl -Path $decoyFile.FullName -AclObject $acl
+            $dacl = Get-Acl -Path $decoy -Audit
+            $dacl.AddAuditRule((New-Object System.Security.AccessControl.FileSystemAuditRule(
+              'Everyone', 'ListDirectory,ReadData,ReadAttributes', 'Success')))
+            Set-Acl -Path $decoy -AclObject $dacl
+            $audit.armed = $true
+          } catch { $audit.error = "$_" }
+          $audit | ConvertTo-Json | Set-Content (Join-Path $state 'audit.json')
+          $before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $state 'before.json')
+          [ordered]@{ started = (Get-Date).ToUniversalTime().ToString('o') } |
+            ConvertTo-Json | Set-Content (Join-Path $state 'audit-start.json')
+          if (-not $audit.armed) {
+            Write-Host "::error::auditing could not be armed: $($audit.error)"
+            throw "auditing could not be armed: $($audit.error)"
+          }
+          'auditing armed'
+
+      - name: Run the installed app
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $exe = Get-Content (Join-Path $state 'exe-path.txt') -Raw
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru `
+            -RedirectStandardOutput (Join-Path $state 'stdout.txt') `
+            -RedirectStandardError (Join-Path $state 'stderr.txt')
+          Start-Sleep -Seconds 30
+          $exited = $p.HasExited
+          $code = if ($exited) { $p.ExitCode } else { $null }
+          if (-not $exited) { Stop-Process -Id $p.Id -Force; Start-Sleep -Seconds 2 }
+          "exitedEarly=$exited exitCode=$code"
+          [ordered]@{ exitedEarly = $exited; exitCode = $code } | ConvertTo-Json |
+            Set-Content (Join-Path $state 'process.json')
+
+      - name: Check what happened
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $before = Get-Content (Join-Path $state 'before.json') -Raw | ConvertFrom-Json
+          $process = Get-Content (Join-Path $state 'process.json') -Raw | ConvertFrom-Json
+          $decoyFile = Join-Path $before.decoy 'workspace.json'
+          $appDataRegistry = Join-Path $before.appData 'workspace.json'
+          $appDataCreated = Test-Path $appDataRegistry
+          $decoyHashAfter = if (Test-Path $decoyFile) { (Get-FileHash $decoyFile -Algorithm SHA256).Hash } else { 'MISSING' }
+          $decoyFilesAfter = @(Get-ChildItem -Recurse -File $before.decoy | ForEach-Object { $_.FullName })
+          @(
+            "app-data workspace created: $appDataCreated ($appDataRegistry)",
+            "decoy hash before:          $($before.decoyHash)",
+            "decoy hash after:           $decoyHashAfter",
+            "decoy files before/after:   $($before.decoyFiles.Count)/$($decoyFilesAfter.Count)",
+            "app stayed running for 30s: $(-not $process.exitedEarly)"
+          ) | ForEach-Object { Write-Host $_ }
+          $problems = @()
+          if (-not $appDataCreated) { $problems += "the app did not create its own workspace at $appDataRegistry" }
+          if ($process.exitedEarly) { $problems += 'the app exited on its own before 30 s' }
+          if ($decoyHashAfter -ne $before.decoyHash) { $problems += 'the decoy workspace.json CHANGED' }
+          if ($decoyFilesAfter.Count -ne $before.decoyFiles.Count) { $problems += 'the decoy folder gained or lost files' }
+          if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "::error::$_" }; throw ($problems -join '; ') }
+
+      - name: Read the audit trail
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:GITHUB_WORKSPACE 'published-audit'
+          $before = Get-Content (Join-Path $state 'before.json') -Raw | ConvertFrom-Json
+          $audit = Get-Content (Join-Path $state 'audit.json') -Raw | ConvertFrom-Json
+          $asset = Get-Content (Join-Path $state 'asset.json') -Raw | ConvertFrom-Json
+          $start = [datetime]::Parse((Get-Content (Join-Path $state 'audit-start.json') -Raw |
+            ConvertFrom-Json).started).ToUniversalTime()
+          if (-not $audit.armed) { throw "auditing could not be armed: $($audit.error)" }
+          $events = @()
+          try {
+            $events = Get-WinEvent -FilterHashtable @{ LogName='Security'; Id=4663; StartTime=$start } -ErrorAction Stop
+          } catch { Write-Host "no 4663 events since $start ($_)" }
+          $hits = @()
+          foreach ($e in $events) {
+            $xml = [xml]$e.ToXml(); $data = @{}
+            foreach ($d in $xml.Event.EventData.Data) { $data[$d.Name] = $d.'#text' }
+            if ($data['ObjectName'] -and ($data['ObjectName'] -like "*$($before.decoy)*")) {
+              $hits += [pscustomobject]@{ time = $e.TimeCreated.ToUniversalTime().ToString('o');
+                object = $data['ObjectName']; process = $data['ProcessName']; access = $data['AccessMask'] }
+            }
+          }
+          Write-Host "audited asset: $($asset.name) sha256 $($asset.sha256)"
+          Write-Host "4663 events examined: $($events.Count)"
+          Write-Host "4663 events naming the decoy: $($hits.Count)"
+          $hits | Format-Table -AutoSize | Out-String | Write-Host
+          $mine = @($hits | Where-Object { $_.process -and ($_.process -like '*openote*') })
+          $others = @($hits | Where-Object { -not ($_.process -and ($_.process -like '*openote*')) })
+          if ($others.Count -gt 0) {
+            Write-Host "note: $($others.Count) read(s) of the decoy by other software on the runner: $((($others | ForEach-Object { $_.process } | Sort-Object -Unique) -join ', '))"
+          }
+          if ($mine.Count -gt 0) {
+            Write-Host "::error::the PUBLISHED BUILD read the legacy Documents workspace: $($mine.Count) read(s)"
+            throw "openote.exe from dev-latest read the decoy $($mine.Count) time(s)"
+          }
+          { echo '### dev-latest audited as published'; echo; echo "asset $($asset.name), $($asset.bytes) bytes, sha256 $($asset.sha256)"; echo; echo "4663 reads naming the decoy: $($hits.Count) ($($others.Count) by the runner's own software, $($mine.Count) by openote.exe)"; } >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-latest-audit-evidence
+          path: ${{ github.workspace }}/published-audit
+          retention-days: 14

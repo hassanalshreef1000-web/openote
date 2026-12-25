@@ -29,6 +29,8 @@ const _englishFiles = <String, String>{
   'api/mcp_server.dart': 'protocol errors, read by programs',
   'api/mcp_tools.dart': 'instructions an AI helper reads',
   'core/engine.dart': 'engine name in diagnostics',
+  'core/perf_probe.dart': 'perf log lines, read by whoever measures a frame',
+  'core/perf_sink_native.dart': 'the perf log header, same reader',
   'editor/code_highlight.dart': 'keywords of programming languages',
   'export/xlsx_import.dart': 'names inside the spreadsheet format',
   'ink/ink_codec.dart': 'developer errors',

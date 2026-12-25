@@ -66,6 +66,7 @@
   "barToolEraser": "Borracha (E)",
   "barToolHighlighter": "Marca-texto (H)",
   "barToolLasso": "Laço",
+  "barToolHand": "Mão",
   "barToolPen": "Caneta (P)",
   "barToolSelect": "Selecionar (V)",
   "barToolText": "Texto (T)",
@@ -85,6 +86,8 @@
   "commonOff": "Não",
   "commonOn": "Sim",
   "commonOpen": "Abrir",
+
+  "commonRefresh": "Atualizar",
   "commonSkip": "Pular",
   "importBringingIn": "Importando “{name}”: {done} de {total} páginas…",
   "importCancelledLabel": "Importação cancelada.",
@@ -319,6 +322,7 @@
   "penButtonEraser": "Borracha",
   "penButtonLasso": "Laço",
   "penButtonNothing": "Nada",
+  "penButtonPan": "Mover",
   "penButtonSelect": "Selecionar",
   "settingsAbout": "Sobre",
   "settingsAi": "Acesso da IA",
@@ -1192,6 +1196,19 @@
   "objectRowSwitchToPages": "Mudar para páginas",
   "barUpdateOpenote": "Atualizar o Openote",
   "barMore": "Mais",
+  "barDockAsIsNow": "Como agora",
+  "barDockLeft": "Borda esquerda",
+  "barDockRight": "Borda direita",
+  "barDockMenu": "Posição da barra",
+  "settingsBarDock": "Posição da barra",
+  "settingsBarDockHint": "Acima da página ou como coluna numa borda.",
+  "barShowToolbar": "Mostrar a barra",
+  "settingsShowToolbar": "Mostrar a barra",
+  "settingsShowToolbarHint": "Esconde-a; a faixa na borda traz de volta.",
+  "settingsFullScreen": "Ecrã inteiro",
+  "settingsFullScreenHint": "Esconde a moldura da janela. F11 também.",
+  "kmToolbar": "Mostrar ou ocultar a barra",
+  "kmFullScreen": "Ecrã inteiro",
   "menuPin": "Fixar",
   "menuUnpin": "Soltar",
   "menuPinAllPdf": "Fixar todas as páginas do PDF",
@@ -1644,6 +1661,7 @@
   "drawHighlighter": "Marca-texto",
   "drawEraser": "Borracha",
   "drawLasso": "Laço",
+  "drawHand": "Mão",
   "pageSnap": "Encaixe",
   "barTag": "Marcador",
   "drawShapes": "Formas",
@@ -1706,5 +1724,47 @@
   "backupNone": "Ainda não há cópias de segurança neste dispositivo.",
   "backupRestoreTitle": "Restaurar «{name}»",
   "backupRestoreNote": "Volta como um novo bloco de anotações. Nada mais muda.",
-  "oneNoteSignInNote": "As contas escolares e de trabalho costumam precisar primeiro da autorização da sua equipa de informática."
+  "oneNoteSignInNote": "As contas escolares e de trabalho costumam precisar primeiro da autorização da sua equipa de informática.",
+  "settingsPerfOverlay": "Mostrar tempos de fotograma",
+  "@settingsPerfOverlay": {
+    "description": "Definições, Aparência: mostra os tempos de fotograma para que um relatório de lentidão traga números."
+  },
+  "settingsPerfOverlayHint": "Tempos no ecrã, para um relatório.",
+  "@settingsPerfOverlayHint": {
+    "description": "Definições, Aparência: mostra os tempos de fotograma para que um relatório de lentidão traga números."
+  },
+  "phoneFullScreen": "Ecrã inteiro",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "As barras desaparecem; o botão do canto repõe-nas.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Sair do ecrã inteiro",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Botões da barra",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Escolha as ferramentas da barra e a ordem.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Alterar",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Adicionar ferramenta",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Remover",
+
+  "phoneToolbarReset": "Restaurar os padrões",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
+  }
 }

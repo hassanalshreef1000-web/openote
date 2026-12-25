@@ -26,6 +26,7 @@ import 'onboarding.dart';
 import 'open_notice_dialog.dart';
 import 'planner_panel.dart';
 import 'phone_shell.dart';
+import 'perf_overlay.dart';
 import 'command_faces.dart' show WordCount;
 import 'review_panel.dart';
 import 'side_panel.dart';
@@ -81,6 +82,10 @@ class _AppShellState extends State<AppShell> {
   /// stack, and Escape must close the overlay instead of falling through to
   /// clear-selection below it.
   bool _shortcutsOpen = false;
+
+  /// Whether the pointer is resting on a hidden toolbar's handle. Only the
+  /// handle's own colour depends on it.
+  bool _barHandleHover = false;
 
   @override
   void initState() {
@@ -527,6 +532,18 @@ class _AppShellState extends State<AppShell> {
       return _cycleRegion(shift ? -1 : 1);
     }
 
+    // **F11 — full screen**, the key every app uses for it, and the one a
+    // tablet's keyboard has. Before the typing early-return for the same reason
+    // as F6 and F7: no text field types a character for it, and wanting the
+    // frame out of the way is exactly what you want while writing in a box.
+    if (k == LogicalKeyboardKey.f11 &&
+        !ctrl &&
+        !shift &&
+        !HardwareKeyboard.instance.isAltPressed) {
+      app.toggleFullScreen();
+      return true;
+    }
+
     // F7 — Review writing, Word's own key for it. Before the typing
     // early-return for the same reason as F6: it is for stepping out of the
     // box you are in. Nothing happens, and the key is left alone, for anyone
@@ -598,6 +615,13 @@ class _AppShellState extends State<AppShell> {
       if (k == LogicalKeyboardKey.tab) return _cycleSection(shift ? -1 : 1);
       if (k == LogicalKeyboardKey.backslash) {
         app.toggleNavCollapsed();
+        return true;
+      }
+      // **Ctrl+Shift+B — the toolbar in and out.** Beside the sidebar's own
+      // chord, because they are the two things that take room from the page.
+      // Shift, so Ctrl+B still means bold wherever a box has the keyboard.
+      if (k == LogicalKeyboardKey.keyB && shift) {
+        app.toggleBarHidden();
         return true;
       }
       // Ctrl+N — a new page beside the one you are on. OneNote's chord, and
@@ -1020,6 +1044,44 @@ class _AppShellState extends State<AppShell> {
   /// line you are reading. It is drawn only for keyboard navigation and
   /// cleared by the next click — the rule the web's `:focus-visible` follows,
   /// because a permanent outline around whatever you last clicked is noise.
+  /// **The strip that stands in for a hidden toolbar.**
+  ///
+  /// Eight pixels at the edge the bar left from: the whole width of the window
+  /// in band form, the whole height of the column when docked. Clicking
+  /// anywhere along it puts the bar back, which is deliberate — an edge is the
+  /// one target a pointer can be flung at and always hit (§7d), and a hidden
+  /// toolbar must never be a thing somebody has to hunt for.
+  Widget _barHandle(BuildContext context) {
+    final l = L.of(context);
+    final vertical = app.barDock.vertical;
+    final hovered = _barHandleHover;
+    return Tooltip(
+      message: l.barShowToolbar,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _barHandleHover = true),
+        onExit: (_) => setState(() => _barHandleHover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => app.setBarHidden(false),
+          child: Container(
+            key: const ValueKey('bar-handle'),
+            width: vertical ? 8 : double.infinity,
+            height: vertical ? double.infinity : 8,
+            decoration: BoxDecoration(
+              color: hovered
+                  ? Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: .35)
+                  : Theme.of(context).dividerColor,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _regionWrap(_Region r, Widget child) {
     var marked = r == _Region.page
         ? child // the canvas already owns _canvasFocus, one node one Focus
@@ -1512,7 +1574,14 @@ class _AppShellState extends State<AppShell> {
       },
       child: Actions(
         actions: _blockTextActions(),
-        child: _shell(context),
+        child: Stack(
+          children: [
+            _shell(context),
+            // Frame times, when Settings ▸ Appearance has them switched on.
+            // Above everything and taking no pointers (see [PerfOverlay]).
+            if (app.perfOverlay) const PerfOverlay(),
+          ],
+        ),
       ),
     );
   }
@@ -1569,17 +1638,31 @@ class _AppShellState extends State<AppShell> {
                 // the canvas and any panel share, so that is the width asked:
                 // a wide window with the navigator open and a narrow one with
                 // it folded can leave the same room. See [_placedPanel].
-                final placed = _placedPanel(page, room: size.maxWidth);
-                return Column(
-                  children: [
-                    _regionWrap(_Region.toolbar, CommandBar(app: app)),
-                    // **No third band.** The page controls it carried are
-                    // the Page tab now, and the equation palette borrows the
-                    // command row — see `command_faces.dart`. What that band
-                    // existed to protect is untouched: the chrome is ONE
-                    // height in every state of the app, so the canvas box
-                    // never moves and there is no compensating pan to write.
-                    if (app.findOpen) _FindBar(app: app),
+                // A docked bar is a column the page does not get, so the
+                // room the page will have is what is left of it.
+                final placed = _placedPanel(
+                    page,
+                    room: size.maxWidth -
+                        (app.barDock.vertical ? CommandBar.verticalWidth : 0));
+                // **Where the bar sits is the user's choice** ([BarDock]).
+                // The band above the page is the default; docked to a side it
+                // takes a column and gives the page its row back, which is the
+                // whole point of it. Everything else in the column — the find
+                // bar, the breadcrumb, the canvas, the status bar — stays
+                // together beside it, so the page is never split in two.
+                // Put away, the bar leaves a handle at the edge it left
+                // from rather than nothing at all — see [_barHandle].
+                final bar = app.barHidden
+                    ? _barHandle(context)
+                    : _regionWrap(_Region.toolbar, CommandBar(app: app));
+                final body = <Widget>[
+                  // **No third band.** The page controls it carried are the
+                  // Page tab now, and the equation palette borrows the command
+                  // row — see `command_faces.dart`. What that band existed to
+                  // protect is untouched: the chrome is ONE height in every
+                  // state of the app, so the canvas box never moves and there
+                  // is no compensating pan to write.
+                  if (app.findOpen) _FindBar(app: app),
                     // The breadcrumb is CONTEXT, not a second navigator
                     // (§7d). With the navigator expanded it repeats what is
                     // already on screen two inches to the left, so it spends a
@@ -1623,8 +1706,15 @@ class _AppShellState extends State<AppShell> {
                     ),
                     if (placed != null && placed.sheet) placed.panel,
                     _StatusBar(app: app),
-                  ],
-                );
+                ];
+                if (!app.barDock.vertical) {
+                  return Column(children: [bar, ...body]);
+                }
+                return Row(children: [
+                  if (app.barDock == BarDock.left) bar,
+                  Expanded(child: Column(children: body)),
+                  if (app.barDock == BarDock.right) bar,
+                ]);
                 }),
               ),
             ],
@@ -1656,13 +1746,20 @@ extension _PhoneShell on _AppShellState {
             app: app, onPicked: () => _scaffoldKey.currentState?.closeDrawer()),
       ),
       body: SafeArea(
+        // **Full screen means the whole screen.** The system bars are gone
+        // (`core/phone_chrome.dart`), so the insets they were making room for
+        // are gone with them; leaving the padding would be a band of nothing
+        // down both edges.
+        top: !app.phoneFullScreen,
+        bottom: !app.phoneFullScreen,
         child: Listener(
           onPointerDown: (_) => _ring.value = null,
           child: Stack(children: [
             Column(children: [
-              PhoneTopBar(
-                  app: app,
-                  onMenu: () => _scaffoldKey.currentState?.openDrawer()),
+              if (!app.phoneFullScreen)
+                PhoneTopBar(
+                    app: app,
+                    onMenu: () => _scaffoldKey.currentState?.openDrawer()),
               if (app.findOpen) _FindBar(app: app),
               UnfinishedImportBar(app: app),
               Expanded(
@@ -1677,14 +1774,63 @@ extension _PhoneShell on _AppShellState {
                             : _canvasKeys(PageCanvas(
                                 key: ValueKey(app.pageId), state: app)),
                   ),
+                  // **His tools, down the left edge, every one of them on the
+                  // screen.** Over the page rather than beside it, because the
+                  // page is the thing being written on: the rail costs a
+                  // margin, a column would cost the writing. See
+                  // [PhoneToolRail].
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: PhoneToolRail(app: app),
+                  ),
                 ]),
               ),
               if (placed != null) placed.panel,
               _regionWrap(_Region.toolbar, CommandBar(app: app)),
             ]),
+            // **The way out, always on the screen.** Full screen takes the top
+            // bar away, so leaving it cannot be something you have to find: one
+            // round button, in the corner every phone puts "get out of this" in,
+            // above the page and above everything else in the stack.
+            if (app.phoneFullScreen)
+              Positioned(top: 8, right: 8, child: _FullScreenExit(app: app)),
             AlertPopup(app: app, regionFocus: _alertRegion),
             ImportProgressCard(app: app),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one control that stays on screen in full screen: leave it.
+class _FullScreenExit extends StatelessWidget {
+  const _FullScreenExit({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: l.phoneExitFullScreen,
+      child: Material(
+        // The theme's inverse pair, which is readable over a white page, a dark
+        // one and a photograph alike. Half transparent so it does not sit on
+        // the writing like a lid.
+        color: scheme.inverseSurface.withValues(alpha: 0.72),
+        shape: const CircleBorder(),
+        child: InkWell(
+          mouseCursor: WidgetStateMouseCursor.clickable,
+          customBorder: const CircleBorder(),
+          onTap: () => app.setPhoneFullScreen(false),
+          child: Padding(
+            padding: const EdgeInsets.all(9),
+            child: Icon(Icons.fullscreen_exit,
+                size: 22, color: scheme.onInverseSurface),
+          ),
         ),
       ),
     );

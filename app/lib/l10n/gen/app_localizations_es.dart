@@ -243,6 +243,9 @@ class LEs extends L {
   String get barToolLasso => 'Lazo';
 
   @override
+  String get barToolHand => 'Mano';
+
+  @override
   String get barToolPen => 'Bolígrafo (P)';
 
   @override
@@ -298,6 +301,9 @@ class LEs extends L {
 
   @override
   String get commonOpen => 'Abrir';
+
+  @override
+  String get commonRefresh => 'Actualizar';
 
   @override
   String get commonSkip => 'Omitir';
@@ -1224,6 +1230,9 @@ class LEs extends L {
 
   @override
   String get penButtonNothing => 'Nada';
+
+  @override
+  String get penButtonPan => 'Desplazar';
 
   @override
   String get penButtonSelect => 'Seleccionar';
@@ -4665,6 +4674,78 @@ class LEs extends L {
   String get barMore => 'Más';
 
   @override
+  String get barDockAsIsNow => 'Como ahora';
+
+  @override
+  String get barDockLeft => 'Borde izquierdo';
+
+  @override
+  String get barDockRight => 'Borde derecho';
+
+  @override
+  String get barDockMenu => 'Posición de la barra';
+
+  @override
+  String get settingsBarDock => 'Posición de la barra';
+
+  @override
+  String get settingsBarDockHint => 'Encima de la página o como columna en un borde.';
+
+  @override
+  String get barShowToolbar => 'Mostrar la barra';
+
+  @override
+  String get settingsShowToolbar => 'Mostrar la barra';
+
+  @override
+  String get settingsShowToolbarHint => 'La oculta; la franja del borde la devuelve.';
+
+  @override
+  String get settingsFullScreen => 'Pantalla completa';
+
+  @override
+  String get settingsFullScreenHint => 'Oculta el marco de la ventana. F11 igual.';
+
+  @override
+  String get settingsPerfOverlay => 'Mostrar tiempos de fotograma';
+
+  @override
+  String get settingsPerfOverlayHint => 'Tiempos en pantalla para un informe.';
+
+  @override
+  String get phoneFullScreen => 'Pantalla completa';
+
+  @override
+  String get phoneFullScreenHint => 'Las barras se ocultan; la esquina las devuelve.';
+
+  @override
+  String get phoneExitFullScreen => 'Salir de pantalla completa';
+
+  @override
+  String get phoneToolbar => 'Botones de la barra';
+
+  @override
+  String get phoneToolbarHint => 'Elige las herramientas de la barra y su orden.';
+
+  @override
+  String get phoneToolbarEdit => 'Cambiar';
+
+  @override
+  String get phoneToolbarAdd => 'Añadir herramienta';
+
+  @override
+  String get phoneToolbarRemove => 'Quitar';
+
+  @override
+  String get phoneToolbarReset => 'Restablecer los valores predeterminados';
+
+  @override
+  String get kmToolbar => 'Mostrar u ocultar la barra';
+
+  @override
+  String get kmFullScreen => 'Pantalla completa';
+
+  @override
   String get menuPin => 'Fijar';
 
   @override
@@ -6351,6 +6432,9 @@ class LEs extends L {
 
   @override
   String get drawLasso => 'Lazo';
+
+  @override
+  String get drawHand => 'Mano';
 
   @override
   String get pageSnap => 'Ajustar';

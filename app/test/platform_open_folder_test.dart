@@ -70,4 +70,25 @@ void main() {
     expect(await PlatformOpen.folder(f.path), isFalse);
     expect(handedOff, isEmpty);
   });
+
+  test('url() hands the Microsoft sign-in link to the platform', () async {
+    // **The OneNote sign-in depends on this guard passing.** graph_auth.dart
+    // builds an https URL and hands it to PlatformOpen.url; if the guard
+    // refused it the browser would never be asked to open and the flow would
+    // report "couldn't open your browser" without having tried.
+    const url = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize'
+        '?client_id=x&response_type=code'
+        '&redirect_uri=http%3A%2F%2Flocalhost%3A5000'
+        '&scope=Notes.Read%20offline_access&prompt=select_account';
+    expect(PlatformOpen.isOpenableUrl(url), isTrue);
+    expect(await PlatformOpen.url(url), isTrue);
+    expect(handedOff.single, url);
+  });
+
+  test('url() refuses a scheme that would run something', () async {
+    expect(PlatformOpen.isOpenableUrl('javascript:alert(1)'), isFalse);
+    expect(PlatformOpen.isOpenableUrl('file:///C:/Windows/notepad.exe'), isFalse);
+    expect(await PlatformOpen.url('javascript:alert(1)'), isFalse);
+    expect(handedOff, isEmpty);
+  });
 }

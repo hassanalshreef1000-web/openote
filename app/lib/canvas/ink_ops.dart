@@ -69,6 +69,28 @@ bool penGestureErases({
           penInRange: penInRange);
 }
 
+/// Does this pen event mean "move the page", whatever tool is selected?
+///
+/// The same hardware question as [penGestureErases], asked of the setting the
+/// side button is on: on Linux the barrel arrives as a button bit, on Windows
+/// through `PenButtons` from the runner, and both have to mean the same thing.
+/// The pen's TAIL never pans — that end is an eraser, and it says so itself.
+bool penGesturePans({
+  required PointerDeviceKind kind,
+  required int buttons,
+  bool heldWhileHovering = false,
+  bool penInRange = false,
+  PenButtonAction side = PenButtonAction.eraser,
+}) {
+  if (kind == PointerDeviceKind.invertedStylus) return false;
+  return side == PenButtonAction.pan &&
+      penGestureHoldsButton(
+          kind: kind,
+          buttons: buttons,
+          heldWhileHovering: heldWhileHovering,
+          penInRange: penInRange);
+}
+
 /// **Whether a side button is held, whatever it has been set to do.**
 ///
 /// Separated from what it MEANS because the two answers have different

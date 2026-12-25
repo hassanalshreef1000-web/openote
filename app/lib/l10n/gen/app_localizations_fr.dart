@@ -244,6 +244,9 @@ class LFr extends L {
   String get barToolLasso => 'Lasso';
 
   @override
+  String get barToolHand => 'Main';
+
+  @override
   String get barToolPen => 'Stylo (P)';
 
   @override
@@ -299,6 +302,9 @@ class LFr extends L {
 
   @override
   String get commonOpen => 'Ouvrir';
+
+  @override
+  String get commonRefresh => 'Actualiser';
 
   @override
   String get commonSkip => 'Passer';
@@ -1227,6 +1233,9 @@ class LFr extends L {
 
   @override
   String get penButtonNothing => 'Rien';
+
+  @override
+  String get penButtonPan => 'Déplacer';
 
   @override
   String get penButtonSelect => 'Sélectionner';
@@ -4679,6 +4688,78 @@ class LFr extends L {
   String get barMore => 'Plus';
 
   @override
+  String get barDockAsIsNow => 'Comme maintenant';
+
+  @override
+  String get barDockLeft => 'Bord gauche';
+
+  @override
+  String get barDockRight => 'Bord droit';
+
+  @override
+  String get barDockMenu => 'Position de la barre d’outils';
+
+  @override
+  String get settingsBarDock => 'Position de la barre d’outils';
+
+  @override
+  String get settingsBarDockHint => 'Au-dessus de la page, ou en colonne sur un bord.';
+
+  @override
+  String get barShowToolbar => 'Afficher la barre d’outils';
+
+  @override
+  String get settingsShowToolbar => 'Afficher la barre d’outils';
+
+  @override
+  String get settingsShowToolbarHint => 'La range ; la bande sur son bord la ramène.';
+
+  @override
+  String get settingsFullScreen => 'Plein écran';
+
+  @override
+  String get settingsFullScreenHint => 'Cache le cadre de la fenêtre. F11 aussi.';
+
+  @override
+  String get settingsPerfOverlay => 'Afficher les durées d’image';
+
+  @override
+  String get settingsPerfOverlayHint => 'Durées à l’écran, pour un rapport.';
+
+  @override
+  String get phoneFullScreen => 'Plein écran';
+
+  @override
+  String get phoneFullScreenHint => 'Les barres s’effacent ; le bouton du coin les ramène.';
+
+  @override
+  String get phoneExitFullScreen => 'Quitter le plein écran';
+
+  @override
+  String get phoneToolbar => 'Boutons de la barre';
+
+  @override
+  String get phoneToolbarHint => 'Choisissez les outils de la barre et leur ordre.';
+
+  @override
+  String get phoneToolbarEdit => 'Modifier';
+
+  @override
+  String get phoneToolbarAdd => 'Ajouter un outil';
+
+  @override
+  String get phoneToolbarRemove => 'Retirer';
+
+  @override
+  String get phoneToolbarReset => 'Rétablir les valeurs par défaut';
+
+  @override
+  String get kmToolbar => 'Afficher ou masquer la barre d’outils';
+
+  @override
+  String get kmFullScreen => 'Plein écran';
+
+  @override
   String get menuPin => 'Épingler';
 
   @override
@@ -6379,6 +6460,9 @@ class LFr extends L {
 
   @override
   String get drawLasso => 'Lasso';
+
+  @override
+  String get drawHand => 'Main';
 
   @override
   String get pageSnap => 'Magnétisme';

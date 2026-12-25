@@ -24,7 +24,8 @@ import '../onenote/graph_problem.dart';
 import '../model/tags.dart';
 import '../store/repository.dart' show WriteProblem, WriteProblemKind;
 import '../canvas/ink_shapes.dart' show InkShape;
-import '../state/app_state.dart' show EraserMode, SidePanelKind, TouchDrawing;
+import '../state/app_state.dart'
+    show BarDock, EraserMode, SidePanelKind, TouchDrawing;
 import 'l10n.dart';
 
 extension TagKindLabel on TagKind {
@@ -46,6 +47,7 @@ extension PenButtonActionLabel on PenButtonAction {
         PenButtonAction.lasso => l.penButtonLasso,
         PenButtonAction.eraser => l.penButtonEraser,
         PenButtonAction.select => l.penButtonSelect,
+        PenButtonAction.pan => l.penButtonPan,
         PenButtonAction.nothing => l.penButtonNothing,
       };
 }
@@ -78,6 +80,19 @@ extension EraserModeLabel on EraserMode {
   String label(L l) => switch (this) {
         EraserMode.area => l.eraserArea,
         EraserMode.stroke => l.eraserStroke,
+      };
+}
+
+/// Where the toolbar sits, in the reader's language.
+///
+/// One set of words for both ways of choosing it — the menu on the bar and the
+/// row in Settings ▸ Appearance — so the same position cannot be called two
+/// things in two places.
+extension BarDockLabel on BarDock {
+  String label(L l) => switch (this) {
+        BarDock.asIsNow => l.barDockAsIsNow,
+        BarDock.left => l.barDockLeft,
+        BarDock.right => l.barDockRight,
       };
 }
 

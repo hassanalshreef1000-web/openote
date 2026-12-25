@@ -387,9 +387,9 @@ class Repository {
     final appData = await at(() async => (await getApplicationSupportDirectory()).path, create: false);
     if (appData != null && _looksLikeWorkspace(appData)) return appData;
 
-    // Already living in Documents: stay, so nobody's notes move on their own.
-    final docs = await at(() async => (await getApplicationDocumentsDirectory()).path, create: false);
-    if (docs != null && _looksLikeWorkspace(docs)) return docs;
+    // Test build: the Documents fallback below is disabled on purpose, so this
+    // copy can never open a workspace that a normal Openote installation left
+    // in Documents. Everything stays under its own app-data folder.
 
     // A fresh install, and the whole point of this method: app data, where
     // Controlled Folder Access has no say.

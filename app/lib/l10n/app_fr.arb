@@ -66,6 +66,7 @@
   "barToolEraser": "Gomme (E)",
   "barToolHighlighter": "Surligneur (H)",
   "barToolLasso": "Lasso",
+  "barToolHand": "Main",
   "barToolPen": "Stylo (P)",
   "barToolSelect": "Sélectionner (V)",
   "barToolText": "Texte (T)",
@@ -85,6 +86,8 @@
   "commonOff": "Non",
   "commonOn": "Oui",
   "commonOpen": "Ouvrir",
+
+  "commonRefresh": "Actualiser",
   "commonSkip": "Passer",
   "importBringingIn": "Import de « {name} » : {done} pages sur {total}…",
   "importCancelledLabel": "Importation annulée.",
@@ -319,6 +322,7 @@
   "penButtonEraser": "Gomme",
   "penButtonLasso": "Lasso",
   "penButtonNothing": "Rien",
+  "penButtonPan": "Déplacer",
   "penButtonSelect": "Sélectionner",
   "settingsAbout": "À propos",
   "settingsAi": "Accès de l'IA",
@@ -1192,6 +1196,19 @@
   "objectRowSwitchToPages": "Passer en pages",
   "barUpdateOpenote": "Mettre à jour Openote",
   "barMore": "Plus",
+  "barDockAsIsNow": "Comme maintenant",
+  "barDockLeft": "Bord gauche",
+  "barDockRight": "Bord droit",
+  "barDockMenu": "Position de la barre d’outils",
+  "settingsBarDock": "Position de la barre d’outils",
+  "settingsBarDockHint": "Au-dessus de la page, ou en colonne sur un bord.",
+  "barShowToolbar": "Afficher la barre d’outils",
+  "settingsShowToolbar": "Afficher la barre d’outils",
+  "settingsShowToolbarHint": "La range ; la bande sur son bord la ramène.",
+  "settingsFullScreen": "Plein écran",
+  "settingsFullScreenHint": "Cache le cadre de la fenêtre. F11 aussi.",
+  "kmToolbar": "Afficher ou masquer la barre d’outils",
+  "kmFullScreen": "Plein écran",
   "menuPin": "Épingler",
   "menuUnpin": "Détacher",
   "menuPinAllPdf": "Épingler toutes les pages du PDF",
@@ -1644,6 +1661,7 @@
   "drawHighlighter": "Surligneur",
   "drawEraser": "Gomme",
   "drawLasso": "Lasso",
+  "drawHand": "Main",
   "pageSnap": "Magnétisme",
   "barTag": "Étiquette",
   "drawShapes": "Formes",
@@ -1706,5 +1724,47 @@
   "backupNone": "Aucune sauvegarde sur cet appareil pour l’instant.",
   "backupRestoreTitle": "Restaurer « {name} »",
   "backupRestoreNote": "Il revient comme un nouveau bloc-notes. Rien d’autre ne change.",
-  "oneNoteSignInNote": "Les comptes scolaires et professionnels doivent généralement d’abord être autorisés par leur service informatique."
+  "oneNoteSignInNote": "Les comptes scolaires et professionnels doivent généralement d’abord être autorisés par leur service informatique.",
+  "settingsPerfOverlay": "Afficher les durées d’image",
+  "@settingsPerfOverlay": {
+    "description": "Réglages, Apparence : affiche les durées d’image pour qu’un signalement de lenteur arrive avec des chiffres."
+  },
+  "settingsPerfOverlayHint": "Durées à l’écran, pour un rapport.",
+  "@settingsPerfOverlayHint": {
+    "description": "Réglages, Apparence : affiche les durées d’image pour qu’un signalement de lenteur arrive avec des chiffres."
+  },
+  "phoneFullScreen": "Plein écran",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "Les barres s’effacent ; le bouton du coin les ramène.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Quitter le plein écran",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Boutons de la barre",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Choisissez les outils de la barre et leur ordre.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Modifier",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Ajouter un outil",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Retirer",
+
+  "phoneToolbarReset": "Rétablir les valeurs par défaut",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
+  }
 }

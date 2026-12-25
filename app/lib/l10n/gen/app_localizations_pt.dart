@@ -243,6 +243,9 @@ class LPt extends L {
   String get barToolLasso => 'Laço';
 
   @override
+  String get barToolHand => 'Mão';
+
+  @override
   String get barToolPen => 'Caneta (P)';
 
   @override
@@ -298,6 +301,9 @@ class LPt extends L {
 
   @override
   String get commonOpen => 'Abrir';
+
+  @override
+  String get commonRefresh => 'Atualizar';
 
   @override
   String get commonSkip => 'Pular';
@@ -1223,6 +1229,9 @@ class LPt extends L {
 
   @override
   String get penButtonNothing => 'Nada';
+
+  @override
+  String get penButtonPan => 'Mover';
 
   @override
   String get penButtonSelect => 'Selecionar';
@@ -4661,6 +4670,78 @@ class LPt extends L {
   String get barMore => 'Mais';
 
   @override
+  String get barDockAsIsNow => 'Como agora';
+
+  @override
+  String get barDockLeft => 'Borda esquerda';
+
+  @override
+  String get barDockRight => 'Borda direita';
+
+  @override
+  String get barDockMenu => 'Posição da barra';
+
+  @override
+  String get settingsBarDock => 'Posição da barra';
+
+  @override
+  String get settingsBarDockHint => 'Acima da página ou como coluna numa borda.';
+
+  @override
+  String get barShowToolbar => 'Mostrar a barra';
+
+  @override
+  String get settingsShowToolbar => 'Mostrar a barra';
+
+  @override
+  String get settingsShowToolbarHint => 'Esconde-a; a faixa na borda traz de volta.';
+
+  @override
+  String get settingsFullScreen => 'Ecrã inteiro';
+
+  @override
+  String get settingsFullScreenHint => 'Esconde a moldura da janela. F11 também.';
+
+  @override
+  String get settingsPerfOverlay => 'Mostrar tempos de fotograma';
+
+  @override
+  String get settingsPerfOverlayHint => 'Tempos no ecrã, para um relatório.';
+
+  @override
+  String get phoneFullScreen => 'Ecrã inteiro';
+
+  @override
+  String get phoneFullScreenHint => 'As barras desaparecem; o botão do canto repõe-nas.';
+
+  @override
+  String get phoneExitFullScreen => 'Sair do ecrã inteiro';
+
+  @override
+  String get phoneToolbar => 'Botões da barra';
+
+  @override
+  String get phoneToolbarHint => 'Escolha as ferramentas da barra e a ordem.';
+
+  @override
+  String get phoneToolbarEdit => 'Alterar';
+
+  @override
+  String get phoneToolbarAdd => 'Adicionar ferramenta';
+
+  @override
+  String get phoneToolbarRemove => 'Remover';
+
+  @override
+  String get phoneToolbarReset => 'Restaurar os padrões';
+
+  @override
+  String get kmToolbar => 'Mostrar ou ocultar a barra';
+
+  @override
+  String get kmFullScreen => 'Ecrã inteiro';
+
+  @override
   String get menuPin => 'Fixar';
 
   @override
@@ -6348,6 +6429,9 @@ class LPt extends L {
 
   @override
   String get drawLasso => 'Laço';
+
+  @override
+  String get drawHand => 'Mão';
 
   @override
   String get pageSnap => 'Encaixe';

@@ -12,6 +12,7 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,28 @@ import 'pdf_open.dart';
 /// Render scale for page images: the importer's historical choice, kept so an
 /// on-demand slide is pixel-for-pixel the slide the raster path produced.
 const double kPdfPageScale = 2.0;
+
+/// **The most pixels a page is ever rastered at, on its long side.**
+///
+/// 2× is what makes a slide look like the old raster at 100%, and it stays the
+/// scale for anything up to A3. What it must not do is multiply a POSTER: an
+/// A0 page is 2384 × 3370 points, and 2× of that is 32 megapixels, which is
+/// 128 MB of RGBA as a texture, held in the image cache and sampled by the
+/// compositor on every frame the page is drawn. That is the one thing on the
+/// page a pen sample cannot avoid touching, because the slide is composited
+/// underneath the wet stroke. Capped, the same page rasterises at about 8
+/// megapixels: still more than any screen shows of it at once, and a texture
+/// the compositor can keep up with.
+const double kPdfMaxLongSidePx = 2600;
+
+/// The scale a page of [widthPx] × [heightPx] POINTS is rastered at: the
+/// standard [kPdfPageScale], or less when that would exceed
+/// [kPdfMaxLongSidePx] on the long side.
+double pdfRenderScale(double widthPx, double heightPx) {
+  final long = math.max(widthPx, heightPx);
+  if (long <= 0) return kPdfPageScale;
+  return math.min(kPdfPageScale, kPdfMaxLongSidePx / long);
+}
 
 abstract final class PdfPages {
   /// Open documents, keyed by blob hash. An open pdfium document holds a file
@@ -59,7 +82,12 @@ abstract final class PdfPages {
     // it, so no eviction can dispose it between the await and here.
     try {
       if (page < 0 || page >= doc.doc.pages.length) return null;
-      final png = await renderPdfPageToPng(doc.doc.pages[page]);
+      final sheet = doc.doc.pages[page];
+      // Capped by what a screen can show (see [kPdfMaxLongSidePx]): the same
+      // page, never rastered larger than that is useful, so a big one cannot
+      // become a texture the compositor has to fight with under the pen.
+      final png = await renderPdfPageToPng(sheet,
+          scale: pdfRenderScale(sheet.width, sheet.height));
       if (png == null) return null;
       final old = _pages.remove(key);
       if (old != null) _pageBytes -= old.length;
@@ -179,9 +207,10 @@ typedef RenderedPdfPage = ({Uint8List png, int width, int height});
 /// Render one page at the standard scale. Shared by the importer (which uses
 /// it for nothing but sizing now), the on-demand path above, and the vector
 /// PDF exporter's pre-render pass.
-Future<RenderedPdfPage?> renderPdfPageToPng(PdfPage page) async {
-  final w = (page.width * kPdfPageScale).round();
-  final h = (page.height * kPdfPageScale).round();
+Future<RenderedPdfPage?> renderPdfPageToPng(PdfPage page,
+    {double scale = kPdfPageScale}) async {
+  final w = (page.width * scale).round();
+  final h = (page.height * scale).round();
   if (w <= 0 || h <= 0) return null;
 
   PdfImage? img;

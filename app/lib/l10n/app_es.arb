@@ -66,6 +66,7 @@
   "barToolEraser": "Borrador (E)",
   "barToolHighlighter": "Marcador (H)",
   "barToolLasso": "Lazo",
+  "barToolHand": "Mano",
   "barToolPen": "Bolígrafo (P)",
   "barToolSelect": "Seleccionar (V)",
   "barToolText": "Texto (T)",
@@ -85,6 +86,8 @@
   "commonOff": "No",
   "commonOn": "Sí",
   "commonOpen": "Abrir",
+
+  "commonRefresh": "Actualizar",
   "commonSkip": "Omitir",
   "importBringingIn": "Importando «{name}»: {done} de {total} páginas…",
   "importCancelledLabel": "Importación cancelada.",
@@ -319,6 +322,7 @@
   "penButtonEraser": "Borrador",
   "penButtonLasso": "Lazo",
   "penButtonNothing": "Nada",
+  "penButtonPan": "Desplazar",
   "penButtonSelect": "Seleccionar",
   "settingsAbout": "Acerca de",
   "settingsAi": "Acceso de la IA",
@@ -1192,6 +1196,19 @@
   "objectRowSwitchToPages": "Cambiar a páginas",
   "barUpdateOpenote": "Actualizar Openote",
   "barMore": "Más",
+  "barDockAsIsNow": "Como ahora",
+  "barDockLeft": "Borde izquierdo",
+  "barDockRight": "Borde derecho",
+  "barDockMenu": "Posición de la barra",
+  "settingsBarDock": "Posición de la barra",
+  "settingsBarDockHint": "Encima de la página o como columna en un borde.",
+  "barShowToolbar": "Mostrar la barra",
+  "settingsShowToolbar": "Mostrar la barra",
+  "settingsShowToolbarHint": "La oculta; la franja del borde la devuelve.",
+  "settingsFullScreen": "Pantalla completa",
+  "settingsFullScreenHint": "Oculta el marco de la ventana. F11 igual.",
+  "kmToolbar": "Mostrar u ocultar la barra",
+  "kmFullScreen": "Pantalla completa",
   "menuPin": "Fijar",
   "menuUnpin": "Soltar",
   "menuPinAllPdf": "Fijar todas las páginas del PDF",
@@ -1644,6 +1661,7 @@
   "drawHighlighter": "Marcador",
   "drawEraser": "Borrador",
   "drawLasso": "Lazo",
+  "drawHand": "Mano",
   "pageSnap": "Ajustar",
   "barTag": "Etiqueta",
   "drawShapes": "Formas",
@@ -1706,5 +1724,47 @@
   "backupNone": "Todavía no hay copias de seguridad en este dispositivo.",
   "backupRestoreTitle": "Restaurar «{name}»",
   "backupRestoreNote": "Vuelve como un bloc de notas nuevo. Nada más cambia.",
-  "oneNoteSignInNote": "Las cuentas de centros educativos y del trabajo suelen necesitar antes el permiso de su equipo de informática."
+  "oneNoteSignInNote": "Las cuentas de centros educativos y del trabajo suelen necesitar antes el permiso de su equipo de informática.",
+  "settingsPerfOverlay": "Mostrar tiempos de fotograma",
+  "@settingsPerfOverlay": {
+    "description": "Ajustes, Apariencia: muestra los tiempos de fotograma para que un informe de lentitud traiga cifras."
+  },
+  "settingsPerfOverlayHint": "Tiempos en pantalla para un informe.",
+  "@settingsPerfOverlayHint": {
+    "description": "Ajustes, Apariencia: muestra los tiempos de fotograma para que un informe de lentitud traiga cifras."
+  },
+  "phoneFullScreen": "Pantalla completa",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "Las barras se ocultan; la esquina las devuelve.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Salir de pantalla completa",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Botones de la barra",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Elige las herramientas de la barra y su orden.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Cambiar",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Añadir herramienta",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Quitar",
+
+  "phoneToolbarReset": "Restablecer los valores predeterminados",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
+  }
 }

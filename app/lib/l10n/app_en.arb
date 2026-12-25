@@ -334,6 +334,10 @@
   "@barToolLasso": {
     "description": "Tooltip: draw a loop around handwriting to select it."
   },
+  "barToolHand": "Hand",
+  "@barToolHand": {
+    "description": "Toolbar: the Hand tool, which moves the page."
+  },
   "barToolPen": "Pen (P)",
   "@barToolPen": {
     "description": "Tooltip. Keep the key in brackets as typed."
@@ -407,6 +411,11 @@
     "description": "One half of an on/off pair, shown as a highlighted segment rather than a switch."
   },
   "commonOpen": "Open",
+
+  "commonRefresh": "Refresh",
+  "@commonRefresh": {
+    "description": "Look again at a list that can change on disk."
+  },
   "@commonOpen": {
     "description": "Button: open the notebook named beside it."
   },
@@ -1637,6 +1646,10 @@
   "penButtonNothing": "Nothing",
   "@penButtonNothing": {
     "description": "Option: the pen side button does nothing."
+  },
+  "penButtonPan": "Pan",
+  "@penButtonPan": {
+    "description": "Option: the pen side button moves the page instead of drawing."
   },
   "penButtonSelect": "Select",
   "@penButtonSelect": {
@@ -6130,6 +6143,58 @@
   "@barMore": {
     "description": "Toolbar: the menu holding the buttons that do not fit the window."
   },
+  "barDockAsIsNow": "As it is now",
+  "@barDockAsIsNow": {
+    "description": "Toolbar position: the band above the page, as every version before this one had it."
+  },
+  "barDockLeft": "Left edge",
+  "@barDockLeft": {
+    "description": "Toolbar position: a vertical bar down the left edge."
+  },
+  "barDockRight": "Right edge",
+  "@barDockRight": {
+    "description": "Toolbar position: a vertical bar down the right edge."
+  },
+  "barDockMenu": "Toolbar position",
+  "@barDockMenu": {
+    "description": "Tooltip on the bar's own button for choosing where the bar sits."
+  },
+  "settingsBarDock": "Toolbar position",
+  "@settingsBarDock": {
+    "description": "Settings, Appearance: where the toolbar sits."
+  },
+  "settingsBarDockHint": "Above the page, or a column down one edge.",
+  "@settingsBarDockHint": {
+    "description": "Settings, Appearance: what the toolbar position choice does."
+  },
+  "barShowToolbar": "Show the toolbar",
+  "@barShowToolbar": {
+    "description": "Tooltip on the thin strip a hidden toolbar leaves at its edge."
+  },
+  "settingsShowToolbar": "Show the toolbar",
+  "@settingsShowToolbar": {
+    "description": "Settings, Appearance: whether the toolbar is shown."
+  },
+  "settingsShowToolbarHint": "Put it away; the strip at its edge brings it back.",
+  "@settingsShowToolbarHint": {
+    "description": "Settings, Appearance: what hiding the toolbar does, and how to bring it back."
+  },
+  "settingsFullScreen": "Full screen",
+  "@settingsFullScreen": {
+    "description": "Settings, Appearance: full screen."
+  },
+  "settingsFullScreenHint": "Hide the window's frame. F11 does the same.",
+  "@settingsFullScreenHint": {
+    "description": "Settings, Appearance: what full screen does, and the key for it."
+  },
+  "kmToolbar": "Show or hide the toolbar",
+  "@kmToolbar": {
+    "description": "Shortcut list: the chord that shows and hides the toolbar."
+  },
+  "kmFullScreen": "Full screen",
+  "@kmFullScreen": {
+    "description": "Shortcut list: the key that toggles full screen."
+  },
   "menuPin": "Pin",
   "@menuPin": {
     "description": "Right-click on a box: stop it moving when the pen or mouse brushes it."
@@ -8381,6 +8446,10 @@
   "@drawLasso": {
     "description": "Draw: the name under the Lasso tool."
   },
+  "drawHand": "Hand",
+  "@drawHand": {
+    "description": "Draw: the name under the Hand tool."
+  },
   "pageSnap": "Snap",
   "@pageSnap": {
     "description": "Page: the name under the button that makes things moved on the page line up with its grid. One word (owner, 1 Dec 2026); the tooltip says Snap to grid in full."
@@ -8777,5 +8846,50 @@
   "oneNoteSignInNote": "School and work accounts usually need their IT team to allow Openote first.",
   "@oneNoteSignInNote": {
     "description": "Small print on the Microsoft sign-in import route: a school or work account usually cannot be used."
+  },
+  "settingsPerfOverlay": "Show frame times",
+  "@settingsPerfOverlay": {
+    "description": "Settings, Appearance: shows frame times on screen so a lag report can come with numbers."
+  },
+  "settingsPerfOverlayHint": "On-screen timings for a lag report. Off costs nothing.",
+  "@settingsPerfOverlayHint": {
+    "description": "Settings, Appearance: shows frame times on screen so a lag report can come with numbers."
+  },
+  "phoneFullScreen": "Full screen",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "The bars go away; the corner button brings them back.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Leave full screen",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Toolbar buttons",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Choose the tools down the left edge, and their order.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Change",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Add a tool",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Remove",
+
+  "phoneToolbarReset": "Reset to the default",
+  "@phoneToolbarReset": {
+    "description": "Put the tools back to the set the app ships with."
+  },
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
   }
 }

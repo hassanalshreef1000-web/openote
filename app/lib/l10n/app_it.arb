@@ -66,6 +66,7 @@
   "barToolEraser": "Gomma (E)",
   "barToolHighlighter": "Evidenziatore (H)",
   "barToolLasso": "Lazo",
+  "barToolHand": "Mano",
   "barToolPen": "Penna (P)",
   "barToolSelect": "Seleziona (V)",
   "barToolText": "Testo (T)",
@@ -85,6 +86,8 @@
   "commonOff": "No",
   "commonOn": "Sì",
   "commonOpen": "Apri",
+
+  "commonRefresh": "Aggiorna",
   "commonSkip": "Salta",
   "importBringingIn": "Importazione di «{name}»: {done} di {total} pagine…",
   "importCancelledLabel": "Importazione annullata.",
@@ -319,6 +322,7 @@
   "penButtonEraser": "Gomma",
   "penButtonLasso": "Lazo",
   "penButtonNothing": "Niente",
+  "penButtonPan": "Spostare",
   "penButtonSelect": "Seleziona",
   "settingsAbout": "Informazioni",
   "settingsAi": "Accesso dell'IA",
@@ -1192,6 +1196,19 @@
   "objectRowSwitchToPages": "Passa alle pagine",
   "barUpdateOpenote": "Aggiorna Openote",
   "barMore": "Altro",
+  "barDockAsIsNow": "Come ora",
+  "barDockLeft": "Bordo sinistro",
+  "barDockRight": "Bordo destro",
+  "barDockMenu": "Posizione della barra",
+  "settingsBarDock": "Posizione della barra",
+  "settingsBarDockHint": "Sopra la pagina o come colonna su un bordo.",
+  "barShowToolbar": "Mostra la barra",
+  "settingsShowToolbar": "Mostra la barra",
+  "settingsShowToolbarHint": "La nasconde; la striscia sul bordo la riporta.",
+  "settingsFullScreen": "Schermo intero",
+  "settingsFullScreenHint": "Nasconde la cornice della finestra. F11 uguale.",
+  "kmToolbar": "Mostra o nascondi la barra",
+  "kmFullScreen": "Schermo intero",
   "menuPin": "Fissa",
   "menuUnpin": "Stacca",
   "menuPinAllPdf": "Fissa tutte le pagine del PDF",
@@ -1644,6 +1661,7 @@
   "drawHighlighter": "Evidenziatore",
   "drawEraser": "Gomma",
   "drawLasso": "Lazo",
+  "drawHand": "Mano",
   "pageSnap": "Aggancio",
   "barTag": "Etichetta",
   "drawShapes": "Forme",
@@ -1706,5 +1724,47 @@
   "backupNone": "Ancora nessun backup su questo dispositivo.",
   "backupRestoreTitle": "Ripristina «{name}»",
   "backupRestoreNote": "Torna come un nuovo blocco appunti. Nient’altro cambia.",
-  "oneNoteSignInNote": "Gli account di scuola e lavoro di solito richiedono prima l’autorizzazione del loro reparto IT."
+  "oneNoteSignInNote": "Gli account di scuola e lavoro di solito richiedono prima l’autorizzazione del loro reparto IT.",
+  "settingsPerfOverlay": "Mostra i tempi dei fotogrammi",
+  "@settingsPerfOverlay": {
+    "description": "Impostazioni, Aspetto: mostra i tempi dei fotogrammi, così una segnalazione di lentezza porta dei numeri."
+  },
+  "settingsPerfOverlayHint": "Tempi sullo schermo, per una segnalazione.",
+  "@settingsPerfOverlayHint": {
+    "description": "Impostazioni, Aspetto: mostra i tempi dei fotogrammi, così una segnalazione di lentezza porta dei numeri."
+  },
+  "phoneFullScreen": "Schermo intero",
+  "@phoneFullScreen": {
+    "description": "Phone: full screen, where the app bar and the system bars go away."
+  },
+  "phoneFullScreenHint": "Le barre spariscono; il pulsante d'angolo le riporta.",
+  "@phoneFullScreenHint": {
+    "description": "Settings, Appearance: what phone full screen does and how to leave it."
+  },
+  "phoneExitFullScreen": "Esci da schermo intero",
+  "@phoneExitFullScreen": {
+    "description": "The button that leaves phone full screen."
+  },
+  "phoneToolbar": "Pulsanti della barra",
+  "@phoneToolbar": {
+    "description": "The row of tools at the foot of the phone screen."
+  },
+  "phoneToolbarHint": "Scegli gli strumenti della barra e il loro ordine.",
+  "@phoneToolbarHint": {
+    "description": "Settings, Appearance: what the toolbar-buttons screen is for."
+  },
+  "phoneToolbarEdit": "Cambia",
+  "@phoneToolbarEdit": {
+    "description": "Settings: the button that opens the toolbar-buttons screen."
+  },
+  "phoneToolbarAdd": "Aggiungi strumento",
+  "@phoneToolbarAdd": {
+    "description": "Toolbar buttons: the tools not in the row, offered to add."
+  },
+  "phoneToolbarRemove": "Rimuovi",
+
+  "phoneToolbarReset": "Ripristina i valori predefiniti",
+  "@phoneToolbarRemove": {
+    "description": "Toolbar buttons: takes a tool out of the row."
+  }
 }

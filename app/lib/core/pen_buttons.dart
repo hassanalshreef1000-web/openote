@@ -194,9 +194,22 @@ abstract final class PenButtons {
     return switch (side) {
       PenButtonAction.lasso => Tool.lasso,
       PenButtonAction.select => Tool.select,
-      PenButtonAction.eraser || PenButtonAction.nothing => null,
+      // Not a tool: a pan is a gesture, not a mode the canvas sits in. The
+      // canvas asks [pans] and moves the page itself.
+      PenButtonAction.eraser ||
+      PenButtonAction.pan ||
+      PenButtonAction.nothing => null,
     };
   }
+
+  /// Whether a held side button means "move the page" rather than draw.
+  ///
+  /// The owner, who works with a stylus on a Windows tablet: *"the sideways
+  /// move must work with the pen too, not only with a finger, mouse or
+  /// trackpad."* Without this the pen could only pan by holding Space, which
+  /// needs a keyboard he does not have in front of him.
+  static bool pans(int bits, PenButtonAction side) =>
+      (bits & PenButton.barrel) != 0 && side == PenButtonAction.pan;
 
   /// **Whether a secondary press should be swallowed rather than open a menu.**
   ///
@@ -230,6 +243,11 @@ enum PenButtonAction {
   lasso,
   eraser,
   select,
+
+  /// Move the page instead of drawing. For a tablet with no keyboard, where
+  /// Space-drag is not available and a finger is holding the pen.
+  pan,
+
   nothing;
 
   // The names live in `lib/l10n/labels.dart` beside the other enum labels, so

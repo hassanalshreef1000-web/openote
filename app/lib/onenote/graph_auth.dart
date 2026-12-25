@@ -214,7 +214,14 @@ class GraphAuth {
 
     // Port 0 asks the OS for any free port, which is what makes a registered
     // `http://localhost` work without reserving one.
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    //
+    // **A refused bind is a sign-in that never starts, said in those words.**
+    // On Android the release APK had no INTERNET permission, so this line
+    // threw a SocketException; nothing caught it, the panel stayed on
+    // "Waiting for your browser…" and no browser ever opened. The permission
+    // is fixed, and this makes the next such failure name itself instead of
+    // looking like a wait.
+    final server = await _bindLoopback();
     // **`localhost`, not `127.0.0.1`, and they are not interchangeable here.**
     //
     // Entra wildcards the PORT of a registered loopback redirect but matches
@@ -296,6 +303,23 @@ class GraphAuth {
 
   /// Wait for the browser to come back, and answer it with a page a person can
   /// read rather than a blank screen.
+  /// The loopback listener, with a refused bind said in words a person can act
+  /// on.
+  ///
+  /// **A refused bind is a sign-in that never starts.** On Android the release
+  /// APK had no INTERNET permission, so `HttpServer.bind` threw a
+  /// SocketException; nothing caught it, the panel stayed on "Waiting for your
+  /// browser…" and no browser ever opened. The permission is fixed, and this
+  /// makes the next such failure name itself instead of looking like a wait.
+  static Future<HttpServer> _bindLoopback() async {
+    try {
+      return await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    } on SocketException catch (e) {
+      throw GraphAuthException(GraphProblem.noBrowser,
+          details: 'could not listen on the loopback port: $e');
+    }
+  }
+
   Future<String> _awaitCode(HttpServer server, String state) async {
     await for (final request in server) {
       final q = request.uri.queryParameters;

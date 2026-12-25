@@ -1,4 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- **The release build needs this and never had it.**
+         Only the debug and profile manifests declared INTERNET (the Flutter
+         tool needs it for hot reload), so a release APK could not open a
+         socket at all. The OneNote sign-in binds a loopback server before it
+         opens the browser, and that bind is what failed: no browser, and the
+         panel sat on "Waiting for your browser…". Nothing that uses the
+         network works without it — the OneNote import, git sync over https. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="Openote"
         android:name="${applicationName}"

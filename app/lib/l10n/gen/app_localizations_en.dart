@@ -242,6 +242,9 @@ class LEn extends L {
   String get barToolLasso => 'Lasso';
 
   @override
+  String get barToolHand => 'Hand';
+
+  @override
   String get barToolPen => 'Pen (P)';
 
   @override
@@ -297,6 +300,9 @@ class LEn extends L {
 
   @override
   String get commonOpen => 'Open';
+
+  @override
+  String get commonRefresh => 'Refresh';
 
   @override
   String get commonSkip => 'Skip';
@@ -1221,6 +1227,9 @@ class LEn extends L {
 
   @override
   String get penButtonNothing => 'Nothing';
+
+  @override
+  String get penButtonPan => 'Pan';
 
   @override
   String get penButtonSelect => 'Select';
@@ -4630,6 +4639,78 @@ class LEn extends L {
   String get barMore => 'More';
 
   @override
+  String get barDockAsIsNow => 'As it is now';
+
+  @override
+  String get barDockLeft => 'Left edge';
+
+  @override
+  String get barDockRight => 'Right edge';
+
+  @override
+  String get barDockMenu => 'Toolbar position';
+
+  @override
+  String get settingsBarDock => 'Toolbar position';
+
+  @override
+  String get settingsBarDockHint => 'Above the page, or a column down one edge.';
+
+  @override
+  String get barShowToolbar => 'Show the toolbar';
+
+  @override
+  String get settingsShowToolbar => 'Show the toolbar';
+
+  @override
+  String get settingsShowToolbarHint => 'Put it away; the strip at its edge brings it back.';
+
+  @override
+  String get settingsFullScreen => 'Full screen';
+
+  @override
+  String get settingsFullScreenHint => 'Hide the window\'s frame. F11 does the same.';
+
+  @override
+  String get settingsPerfOverlay => 'Show frame times';
+
+  @override
+  String get settingsPerfOverlayHint => 'On-screen timings for a lag report. Off costs nothing.';
+
+  @override
+  String get phoneFullScreen => 'Full screen';
+
+  @override
+  String get phoneFullScreenHint => 'The bars go away; the corner button brings them back.';
+
+  @override
+  String get phoneExitFullScreen => 'Leave full screen';
+
+  @override
+  String get phoneToolbar => 'Toolbar buttons';
+
+  @override
+  String get phoneToolbarHint => 'Choose the tools in the phone bar, and their order.';
+
+  @override
+  String get phoneToolbarEdit => 'Change';
+
+  @override
+  String get phoneToolbarAdd => 'Add a tool';
+
+  @override
+  String get phoneToolbarRemove => 'Remove';
+
+  @override
+  String get phoneToolbarReset => 'Reset to the default';
+
+  @override
+  String get kmToolbar => 'Show or hide the toolbar';
+
+  @override
+  String get kmFullScreen => 'Full screen';
+
+  @override
   String get menuPin => 'Pin';
 
   @override
@@ -6297,6 +6378,9 @@ class LEn extends L {
 
   @override
   String get drawLasso => 'Lasso';
+
+  @override
+  String get drawHand => 'Hand';
 
   @override
   String get pageSnap => 'Snap';

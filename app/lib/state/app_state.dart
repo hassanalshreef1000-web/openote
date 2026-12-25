@@ -8,7 +8,8 @@ import '../store/fs.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, listEquals;
 import 'package:flutter/material.dart'; // ThemeMode + widgets
 import 'package:path/path.dart' as p;
 import 'package:super_clipboard/super_clipboard.dart'
@@ -20,6 +21,9 @@ import '../canvas/ink_shapes.dart';
 import '../core/engine.dart';
 import '../core/ids.dart';
 import '../core/onote_ffi.dart';
+import '../core/perf_probe.dart';
+import '../core/phone_chrome.dart';
+import '../ui/phone_tools.dart';
 import '../core/secret_store.dart';
 import '../core/open_target.dart'
     show isOpenoteWorkingCopy, notebookFolderNamedBy;
@@ -87,6 +91,7 @@ import '../sync/device_seq.dart';
 import '../sync/folder_bridge.dart';
 import '../sync/folder_publish.dart';
 import '../sync/folder_watch.dart';
+import '../core/window_mode.dart' as window_mode;
 import '../sync/saf_folder.dart';
 import '../sync/op.dart';
 import '../sync/op_log.dart';
@@ -94,7 +99,21 @@ import '../sync/cloud_folders.dart';
 import '../sync/mirrors.dart';
 import '../sync/sync_recorder.dart';
 
-enum Tool { select, text, pen, highlighter, eraser, lasso }
+enum Tool {
+  select,
+  text,
+  pen,
+  highlighter,
+  eraser,
+  lasso,
+
+  /// Move the page, whatever is in your hand.
+  ///
+  /// The owner works with a stylus on a Windows tablet and asked for the page
+  /// to be movable sideways; Space-drag needs a keyboard and his pen may have
+  /// no side button, so the toolbar needs a tool that pans with any pointer.
+  hand,
+}
 
 /// How the eraser removes ink (INK-6).
 enum EraserMode {
@@ -106,6 +125,44 @@ enum EraserMode {
   stroke;
 
   // The names live in `lib/l10n/labels.dart` as `EraserModeLabel.label(L)`.
+}
+
+/// The eraser's radius in page units: what it starts at, and the range the
+/// slider and presets work in.
+///
+/// 12 page px is about a fingertip on a phone at 100%, and it is what the old
+/// constant erased, so nobody's muscle memory changes. The maximum is generous
+/// on purpose: rubbing out a whole page of imported handwriting is a real thing
+/// people do, and the presets are the sizes worth one tap.
+const double kDefaultEraserSize = 12;
+const double kMinEraserSize = 3;
+const double kMaxEraserSize = 60;
+
+
+/// Where the toolbar sits, chosen by the user.
+///
+/// **A choice, not a default somebody picked for them.** The owner draws on a
+/// Windows tablet and asked for the tools down the side so the page gets the
+/// width instead of the height; the bar is a full-width band at the top of the
+/// page column, so a side dock takes a column off the page and gives the row
+/// back. Phone-width windows keep the band at the bottom either way — there is
+/// no room beside the page there.
+///
+/// [asIsNow] is the default: a side dock is a preference, never imposed.
+enum BarDock {
+  /// The band above the page, as every version before this one had it.
+  asIsNow,
+
+  /// Down the left edge, vertical.
+  left,
+
+  /// Down the right edge, vertical.
+  right;
+
+  /// True for the two that turn the bar vertical.
+  bool get vertical => this != BarDock.asIsNow;
+
+  // The names live in `lib/l10n/labels.dart` as `BarDockLabel.label(L)`.
 }
 
 /// Whether a finger draws when an ink tool is selected (INK-1 / INK-4).
@@ -3232,8 +3289,24 @@ class AppState extends ChangeNotifier
         .forEach((dev, seq) => r.markForeignSeen(dev, seq, _repo.setSetting));
 
     // Re-read whatever the user is looking at.
+    //
+    // **Flush what the person has first.** The fold yields between chunks
+    // (`_inChunks`), so somebody can edit the open page while it runs — and
+    // their edit is only in memory for the 700 ms until the save debounce
+    // fires. Reading the page back before that save lands hands memory the
+    // container's copy from before the edit: a stroke they had just rubbed out
+    // is on screen again, and the debounce then writes that reverted page over
+    // the erase, so it is gone from the notebook too. Reported exactly that
+    // way — *"a part he already erased earlier comes back on screen again"* —
+    // and `test/cloud_sync_test.dart` ("an erase made while a fold runs is
+    // still there afterwards") fails without this line.
+    //
+    // And if the flush could not land (a disk error leaves `_dirty` true), the
+    // reload is skipped: the person keeps the work on screen, the status bar
+    // carries the save error, and nothing is silently reverted.
+    await flushSave();
     reloadNodes();
-    if (pageId != null && changed.pages.contains(pageId)) {
+    if (pageId != null && changed.pages.contains(pageId) && !_dirty) {
       final data = await engine.loadPage(nb, pageId!);
       blocks = data.blocks;
       pageProps = data.props;
@@ -6768,6 +6841,31 @@ class AppState extends ChangeNotifier
     notifyListeners();
   }
 
+  /// **How big the eraser is, in PAGE units.**
+  ///
+  /// It used to be a constant in `page_canvas.dart` doing two jobs at once: the
+  /// page-space radius it erased within AND the screen-space radius its ring was
+  /// drawn at. So the ring never grew when the page was zoomed, and the size
+  /// control in the bar (which sets [penSize]) had nothing to do with the
+  /// eraser at all. Reported: *"You change its size that doesn't appear and when
+  /// you zoom it must become bigger but it stays the same size."*
+  ///
+  /// Page units, like [penSize] and for the same reason: the eraser is a thing
+  /// on the page, not a cursor on the glass. The approach - and the preset list
+  /// below - is HasanMajid/open-note's (MIT), which sizes its eraser the same
+  /// way; see `canvas/eraser_service.dart`.
+  ///
+  /// Session-scoped like [penSize]: a setting you are using, not a preference
+  /// you chose once.
+  double eraserSize = kDefaultEraserSize;
+
+  void setEraserSize(double v) {
+    final next = v.clamp(kMinEraserSize, kMaxEraserSize).toDouble();
+    if (eraserSize == next) return;
+    eraserSize = next;
+    notifyListeners();
+  }
+
   /// Eraser behaviour (INK-6). Session-scoped like tool/penSize — a mode, not
   /// a preference.
   EraserMode eraserMode = EraserMode.area;
@@ -6805,6 +6903,91 @@ class AppState extends ChangeNotifier
   void setPenButton(PenButtonAction v) {
     penButton = v;
     _repo.setSetting('penButton', v.name);
+    notifyListeners();
+  }
+
+  /// Where the toolbar sits: the band above the page (the default), or a
+  /// vertical bar down one edge. See [BarDock].
+  BarDock barDock = BarDock.asIsNow;
+  void setBarDock(BarDock v) {
+    if (v == barDock) return;
+    barDock = v;
+    _repo.setSetting('barDock', v.name);
+    notifyListeners();
+  }
+
+  /// **The toolbar put away.** Hidden, it gives the page the row (or the
+  /// column) it was taking; a thin handle stays at the edge it left from, so it
+  /// is never out of reach.
+  ///
+  /// Remembered like [barDock], and independent of it: showing it again puts it
+  /// back where it was docked.
+  bool barHidden = false;
+  void setBarHidden(bool v) {
+    if (v == barHidden) return;
+    barHidden = v;
+    _repo.setSetting('barHidden', v);
+    notifyListeners();
+  }
+
+  void toggleBarHidden() => setBarHidden(!barHidden);
+
+  /// **The window's frame gone**: no title bar, no Windows chrome, the page on
+  /// the whole screen. The app's own layout is untouched — the sidebar and the
+  /// bar keep whatever state they were left in.
+  ///
+  /// Not saved: a window mode is where you are this minute, not a preference.
+  /// The app always opens with its frame.
+  bool fullScreen = false;
+  Future<void> setFullScreen(bool v) async {
+    if (v == fullScreen) return;
+    fullScreen = v;
+    notifyListeners();
+    await window_mode.setFullScreen(v);
+  }
+
+  void toggleFullScreen() => unawaited(setFullScreen(!fullScreen));
+
+  /// **Full screen on a phone**: the app's own top bar and the system bars go
+  /// away, so writing gets the whole screen. The desktop's answer is a window
+  /// style (F11, `window_mode`); this is the phone's equivalent, and the way
+  /// out is a control that stays on the screen (see the phone shell), because
+  /// a mode you cannot leave without knowing a gesture is a trap.
+  bool phoneFullScreen = false;
+  void setPhoneFullScreen(bool v) {
+    if (v == phoneFullScreen) return;
+    phoneFullScreen = v;
+    _repo.setSetting('phoneFullScreen', v);
+    unawaited(applyPhoneSystemUi(v));
+    notifyListeners();
+  }
+
+  /// **The phone's tool row, in his order.** Ids from `kPhoneToolIds`; the
+  /// default is the row the phone shipped with. Sanitised on the way in and on
+  /// the way out of storage, so an unknown id or a duplicate can never leave
+  /// the bar with a hole in it or a tool twice.
+  List<String> phoneTools = List<String>.of(kPhoneToolsDefault);
+  void setPhoneTools(List<String> ids) {
+    final clean = sanitizePhoneTools(ids);
+    if (listEquals(clean, phoneTools)) return;
+    phoneTools = clean;
+    _repo.setSetting('phoneTools', jsonEncode(clean));
+    notifyListeners();
+  }
+
+  /// **Frame times, on screen, when somebody asks for them.**
+  ///
+  /// Off by default and free when off: `core/perf_probe.dart` checks one bool
+  /// per timed section and nothing else, and no file is written unless the
+  /// readout is switched on. This exists so a report of "it lags" can come
+  /// back as numbers from the machine that lags, without an instrumented
+  /// build: Settings ▸ Appearance ▸ Show frame times.
+  bool perfOverlay = false;
+  void setPerfOverlay(bool v) {
+    if (v == perfOverlay) return;
+    perfOverlay = v;
+    _repo.setSetting('perfOverlay', v);
+    PerfProbe.setRuntime(v);
     notifyListeners();
   }
 
@@ -9521,6 +9704,24 @@ class AppState extends ChangeNotifier
     if (pb != null) {
       penButton = PenButtonAction.values.asNameMap()[pb] ?? penButton;
     }
+    final bd = _repo.getSetting('barDock') as String?;
+    if (bd != null) {
+      barDock = BarDock.values.asNameMap()[bd] ?? barDock;
+    }
+    barHidden = _repo.getSetting('barHidden') == true;
+    perfOverlay = _repo.getSetting('perfOverlay') == true;
+    phoneFullScreen = _repo.getSetting('phoneFullScreen') == true;
+    if (phoneFullScreen) unawaited(applyPhoneSystemUi(true));
+    final pt = _repo.getSetting('phoneTools');
+    if (pt is String && pt.isNotEmpty) {
+      try {
+        phoneTools = sanitizePhoneTools(
+            (jsonDecode(pt) as List).map((e) => e.toString()));
+      } catch (_) {
+        phoneTools = List<String>.of(kPhoneToolsDefault);
+      }
+    }
+    if (perfOverlay) PerfProbe.setRuntime(true);
     final hte = _repo.getSetting('holdToErase');
     if (hte is bool) holdToErase = hte;
     final td = _repo.getSetting('touchDrawing') as String?;
@@ -10408,10 +10609,15 @@ class AppState extends ChangeNotifier
     if (!_sectionColors.contains(token)) return;
     _repo.setSetting('$_nbColourKey$nb', token);
     final store = _bareLog(nb);
-    final m = store?.readManifest() ?? const <String, dynamic>{};
-    if (store != null && m.isNotEmpty) {
-      // A manifest that will not take it leaves the local colour standing.
-      store.writeManifest({...m, 'colour': token});
+    if (store != null) {
+      // A manifest that will not take it leaves the local colour standing. The
+      // colour goes through the guarded writer, so choosing one here does not
+      // put back a stale copy of the other device's device entry.
+      store.updateManifest((m) {
+        if (m['colour'] == token) return false;
+        m['colour'] = token;
+        return true;
+      });
     }
     notifyListeners();
   }

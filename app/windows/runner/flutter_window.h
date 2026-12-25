@@ -8,6 +8,7 @@
 
 #include "pen_buttons.h"
 #include "win32_window.h"
+#include "window_mode.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -33,6 +34,9 @@ class FlutterWindow : public Win32Window {
   // Reads the pen's buttons out of the messages on their way past, because
   // the engine does not. See pen_buttons.h.
   std::unique_ptr<PenButtons> pen_buttons_;
+
+  // Full screen, which the engine has no desktop API for. See window_mode.h.
+  std::unique_ptr<WindowMode> window_mode_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

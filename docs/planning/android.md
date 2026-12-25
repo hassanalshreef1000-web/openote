@@ -102,6 +102,39 @@ Checked in the code on 17 November, and the reason none of the above needs a new
 
 **What the owner needs to do:** try the spike on the phone, and say which Drive account and folder to use (the desktop sees two accounts, one personal and one work).
 
+## The phone layout, as built (24 December)
+
+Five changes landed together, all of them for the owner's Galaxy Tab A7 with a
+VEIKK VK1060 pen tablet over OTG, and all of them in the phone shell rather than
+behind a setting:
+
+- **Full screen** is the system UI mode (`core/phone_chrome.dart`): immersive
+  sticky, no top bar, no safe-area padding, and a round exit button that stays
+  on the screen in every state. Remembered across launches.
+- **The tools are a rail down the left edge** (`PhoneToolRail`), every tool on
+  the screen at once, no scrolling: the button height comes from the rail's
+  height and the number of tools (`extentFor`, 24 to 46). The list and its order
+  are `AppState.phoneTools`, editable in Settings > Toolbar buttons and in the
+  Page sheet.
+- **The wet stroke's settled ink has its own layer** (`WetSettledPainter` +
+  `WetOutlineCache.settledPath`): a sample now costs the live end instead of
+  re-rasterising the whole scribble, which is what made a dense full-page stroke
+  lag. The report that started it: one huge scribble on a PDF page.
+- **The hovering pen gets a pointer** (`OverlayPainter` + `_hoverAt`), because
+  Samsung draws no system cursor for an external pen tablet. Kinds: stylus,
+  inverted stylus, mouse (a tablet over OTG usually reports as one). Never touch.
+- **Landscape works and is not forced.** `classifyDevice` measures the shorter
+  side on a touch device, so a phone on its side stays a phone; on a short
+  window the top bar is dropped and the rail's head carries the menu button.
+
+**Unproven from here, and worth the owner's eye first:** that his tablet reports
+the hovering pen as `stylus` or `mouse` at all (the ring is drawn from hover
+events, and a driver that sends none leaves the screen blank until the nib
+touches); that the rail's 52px is comfortable with a thumb; and that the
+RepaintBoundary split actually moves the frame time on his device - the
+instrumented build's frame readout (`core/perf_probe.dart`) answers the last one
+without guessing.
+
 ## Risks
 
 - The Drive provider is not a file system: slow listing and delayed writes are likely. The design copes (a local copy, whole-file writes), but how slow is only known after the spike.

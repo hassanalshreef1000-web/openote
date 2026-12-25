@@ -493,6 +493,7 @@ One rule for every tab: **a control shows its name, shows its value, or is a gly
 - **Narrowing.** The row is 60px while every tab fits with its names. When any tab would not, the names go on **every** tab at once and the row is 44px, so switching tabs or opening an equation never changes the row's height. Only then does anything fold into **More**: from the end of the row, except where a tab says otherwise (Home folds the font field first and keeps bold, italic and underline to the last). Hints that only explain fold away first. The Equation tab is the one exception to the order: its families fold into its own More before the names go, because its row is by far the widest and would otherwise take the names off every tab at an ordinary window.
 - **The Equation tab** appears after Page, divided from it, only while an equation is open, in the accent with the selection tint behind it. It opens by itself when an equation is entered, and not again until the next one, so clicking Home sticks. Leaving the equation removes it and the row returns to the tab that was chosen.
 - With nothing to act on, a control greys out in place and its tooltip says why. There is no hint text at the end of the row.
+- **Docked to a side (§7d), the row becomes a column and every control shows its icon only, with a tooltip.** Nothing is named: 56px is not a width a name fits in. A control whose inline form is itself a ROW — the style field, the colour swatches, the shapes grid, the pen sizes, an Insert item's extras — becomes the menu it already becomes when the band folds it into More, because a row cannot live in a column and the menu form is the same control doing the same thing. A control that cannot act right now — bold with the caret outside a text box — is shown **greyed, not dropped**: the band greys it, and a docked bar that lost half its controls until you clicked into text would both hide the tools and reshuffle under the pointer. Only a hint is left out. Tabs, undo and redo keep their own strip at the head of the column.
 
 ### 7a.2b Button hierarchy *(operative, added 26 November — one family)*
 
@@ -687,6 +688,93 @@ Note "the region it owns", not "the window": the command bar starts after the
 navigator, and that is correct — it is the content column's frame, not the
 application's.
 
+**The command bar can dock to a side** *(added 23 December 2026 — the user's
+choice, not a default)*. The band above the page is what every version before
+this one had, and it stays the default. Docked to the **left edge** or the
+**right edge** the same bar turns vertical: a 56px column at that edge of the
+content region, with undo and redo, the four tabs, the current tab's controls,
+and the position button down the column. The page keeps the row the band was
+taking and gives up a column instead, which is the point of it on a tablet held
+in landscape.
+
+- **The choice is offered in two places and decided in one.** The bar's own tab
+  row carries the button (a ▾ menu of the three positions, with the current one
+  ticked) and Settings ▸ Appearance carries the same three as a row. Both call
+  `AppState.setBarDock`, so they cannot disagree, and the choice is remembered
+  across restarts.
+- **A side dock takes a column from the content region, never from the
+  window**: the sidebar, the page and the panels are untouched, and the
+  status bar stays with the page.
+- **Phone-width windows keep the bar at the bottom** whatever the setting says.
+  There is no room beside the page there, and the phone shell is not the place
+  to find out.
+- **Nothing is on the bar twice.** The vertical column offers exactly the
+  controls the band offers for the same tab — see §7a.2c for the one difference,
+  which is the form a control takes, not the control.
+
+**The bar can be put away, and the window's frame too** *(added 23 December
+2026)*. Two separate things, both asked for by the owner in the same breath:
+
+- **Hiding the toolbar** gives the page the row (or the column) it was taking.
+  The toggle is Settings ▸ Appearance and **Ctrl+Shift+B**, and the choice is
+  remembered like the dock position. Hidden, the bar leaves an **8px handle at
+  the edge it left from** — the whole width of the window in band form, the
+  whole height of the column when docked — and a click anywhere along it brings
+  the bar back where it was docked. A hidden toolbar is never something to hunt
+  for: the edge is the one target a pointer cannot miss.
+- **Full screen** (F11, or Settings ▸ Appearance) takes away the title bar and
+  the window's frame, so the page has the whole screen. **The app's own layout
+  is untouched**: the sidebar and the bar keep whatever state they were left in,
+  and nothing moves. Leaving full screen returns the window to the size, place
+  and monitor it came from. It is a window mode, not a preference: the app
+  always opens with its frame.
+
+- **Frame times** *(added 24 December 2026)*. Settings ▸ Appearance has a switch that puts the engine's own build and raster times, plus the ink layers and the page background, in the corner of the screen, rolled up twice a second. It exists so a report of "it lags" can come with numbers from the machine that lags without an instrumented build. Off it costs one bool check per timed section and writes nothing; it is never on by default, and it is not a diagnostics build: the same installer carries it.
+
+### 7d-2. The phone's rail and its full screen *(added 24 December — normative)*
+
+**The phone's tools are a column down the left edge, and every one of them is on
+the screen.** A row at the foot of the screen is a promise a phone cannot keep:
+six tools fill it, a seventh sits off the end, and reaching the rest means
+dragging the row sideways with the hand that is meant to be writing. The owner's
+words, with a desktop rail beside them: *"I want it to be on the left side easy
+to reach by finger and all of them are showing up not that I have to drag them
+to see the other side of tool bar."*
+
+- **Width 52.** One finger. It lies ON the page rather than beside it — the page
+  is the thing being written on and keeps its full width — so what it costs is a
+  margin, not a column.
+- **Height is shared, not fixed.** Each button's extent comes from the rail's
+  height and the number of tools chosen, clamped between 24 and 46 (§`PhoneToolRail.extentFor`).
+  That is what makes "all of them" true on a small phone as well as a large one,
+  and it is why the rail never scrolls. Nothing in it is ever reached by dragging.
+- **The list is his.** The tools and their order are `AppState.phoneTools`,
+  chosen in Settings ▸ Toolbar buttons or the Page sheet. `Aa` is not in the
+  list and cannot be: it is the door to every control that is not one tap wide,
+  and it stays at the foot of the screen with undo, redo and the four tabs.
+- **Landscape keeps the height.** A phone on its side is still a phone
+  (`classifyDevice` measures the shorter side on a touch device). On a short
+  window the top bar is dropped and its menu button moves to the head of the
+  rail, so the page keeps the height instead of the frame taking it. Nothing is
+  locked: rotating back restores the bar.
+
+**Full screen on a phone is the system UI mode, not a window style.** The
+desktop's full screen restyles the window (F11); a phone has no window to
+restyle, so `immersiveSticky` takes the status and gesture bars away, the app's
+own top bar goes with them, and the safe-area padding goes too, since it was
+there for bars that are no longer drawn. **The way out is always on the screen**
+— a round button in the top corner, in every state — because a mode you cannot
+leave without knowing a gesture is a trap.
+
+**A phone or tablet draws its own pointer for a hovering pen.** Samsung does not
+draw a system cursor for an external pen tablet over OTG, so the pen works and
+the pressure arrives while the nib is down, and until it touches there is
+nothing saying where it will land. The canvas draws a small ring in screen
+space (§`OverlayPainter`), from `stylus`, `invertedStylus` or `mouse` — a pen
+tablet over OTG usually identifies as a mouse — and never from touch. It goes
+the moment the nib lands and is retired after 700ms of no hover, because a pen
+carried out of range sends no event to say so. Desktop keeps the system cursor.
+
 ## 7e. Indicators: badges, counters and progress *(added 2026-08-05 — normative)*
 
 **Badges** — a count on a toggle (cards due, items today). `caption` weight
@@ -873,7 +961,8 @@ The canvas is the product; its interaction model deserves explicit rules so it s
 - **Shapes/connectors** (later).
 
 ### 8.2 Pan & zoom (CANVAS-2)
-- **Pan:** space-drag or hand tool (mouse); two-finger drag (trackpad/touch); scrollbars for both axes; middle-drag optional.
+- **Pan:** space-drag or hand tool (any pointer, so a pen with no side button still moves the page); two-finger drag (trackpad/touch); a scroll bar on each edge the page can travel along; middle-drag optional. A pen's side button can be set to **Pan** in Settings ▸ Pen and touch, which moves the page while the button is held — a tablet has no keyboard for space-drag *(added 2026-12-23)*.
+- **The two bars.** One down the right edge for a page taller than the window, one along the bottom for a page that can travel sideways *(the horizontal one added 2026-12-23: "there is no horizontal slider")*. Each appears only when there is somewhere to go, and each is a 12px strip with an 8px thumb that brightens under the mouse and takes the accent while dragged; click the track to jump, drag it to scroll. **Sideways the bar's range is the page's own limit**, the sliver that must stay on screen (§CANVAS-2), so the bar cannot offer a journey the drag refuses. Where both bars show, the horizontal one stops short of the vertical strip rather than crossing it.
 - **Zoom:** Ctrl/⌘-scroll, pinch, and `Ctrl +/-`; zoom centers on the cursor/pinch point. Provide **zoom-to-fit**, **reset (100%)**, and a zoom indicator.
 - Momentum/inertial scroll on touch; never trap the user with no way back to content (edge hints / minimap, CANVAS-10/12).
 - **A read-only page shown in a dialog** (Earlier versions) zooms the same way: Ctrl/⌘-scroll about the pointer, pinch, `Ctrl +/-`, and `Ctrl 0` to fit. It opens **fitted to the width, never above 100%**, and scrolls both ways with both bars showing. **− 100% +** sits in the bottom-right corner on a raised surface with a 1px border, not a shadow. Clicking the percentage fits the page again. The controls are `IconTap`, with no tooltips.
@@ -959,6 +1048,7 @@ One name for each thing, in every string. "Not" lists the words the name replace
 | Name | Means | Not |
 |---|---|---|
 | **Box** | Anything placed on a page that can be selected and moved | block, object |
+| **Pan** | Moving the page under the view, not the content | scroll the page, drag the canvas |
 | **Text box** | A box of writing | |
 | **Table** | Rows and columns, inside writing | |
 | **Picture** | A still image | image |
@@ -985,7 +1075,9 @@ One name for each thing, in every string. "Not" lists the words the name replace
 
 | Name | Means | Not |
 |---|---|---|
-| **Toolbar** | The bar across the top, with tabs **Home, Insert, Draw, Page** | ribbon |
+| **Toolbar** | The bar with tabs **Home, Insert, Draw, Page**. Across the top by default; it can be docked to an edge — see **Toolbar position** | ribbon |
+| **Toolbar position** | Where the toolbar sits: **As it is now** (the band above the page), **Left edge**, **Right edge** | dock, bar side, orientation |
+| **Full screen** | The page on the whole screen, with the title bar and the window's frame gone. F11 | fullscreen, immersive, presentation mode |
 | **Sidebar** | The left side: notebooks, sections and pages | navigator, section list |
 | **Panel** | The right side: **Study, Planner, Tags, Outline, Links** | side panel |
 | **Notebooks** | The screen that lists and manages notebooks | notebook manager |

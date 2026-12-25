@@ -97,6 +97,8 @@ class PhoneTopBar extends StatelessWidget {
                 app.togglePlannerPanel();
               case 'overview':
                 app.togglePageOverview();
+              case 'fullscreen':
+                app.setPhoneFullScreen(true);
               case 'settings':
                 showSettingsDialog(context, app);
             }
@@ -107,6 +109,11 @@ class PhoneTopBar extends StatelessWidget {
               ('study', Icons.school_outlined, l.barStudy),
               ('planner', Icons.event_note_outlined, l.barPlanner),
               ('overview', Icons.toc, l.barPageOverview),
+              // **Full screen from here**, where the rest of the phone's own
+              // commands are. The way back out is a button that stays on the
+              // screen (see the phone shell), not this menu, which full screen
+              // takes away with the bar it lives in.
+              ('fullscreen', Icons.fullscreen, l.phoneFullScreen),
             ])
               PopupMenuItem(
                   value: v,

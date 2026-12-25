@@ -127,21 +127,67 @@ class CanvasController extends ChangeNotifier {
   /// used to clamp panning so the page can't be lost (CANVAS-1 v0.3).
   Size? pageSize;
 
-  /// Pin the page's origin to the top-left: in normal zoom (page ≥ viewport)
-  /// you can't reveal backdrop above/left of the page; when zoomed out
-  /// (page < viewport) the page sits top-left and the backdrop shows to the
-  /// right/below — so its bounds are visible, "page that can be a canvas".
+  /// **How much of the page must stay on screen**, in screen px, however far
+  /// it is dragged sideways. A sliver is enough to see where the page is and
+  /// to drag it back; without it the page could be pushed out of reach.
+  static const double panMinVisible = 160.0;
+
+  /// Keep the page reachable.
+  ///
+  /// Vertically, unchanged: the page's origin is pinned to the top when the
+  /// page is shorter than the viewport, and the scroll stays inside the page
+  /// otherwise.
+  ///
+  /// **Sideways, the page may be dragged left past its own right edge**, so
+  /// the empty canvas beside the page comes into view and can be written on.
+  /// The left edge stays a wall, as it has always been: the page's left margin
+  /// is the beginning of the page, and there is nothing beyond it to reach.
+  ///
+  /// Reported: *"I want to be able to move right and left. You only move right
+  /// and left by zooming out then zoom in where you want"*, and the reason he
+  /// wanted it: a PDF open on the page leaves nowhere to write beside it, and
+  /// that space was reachable only by zooming out first. At normal zoom a page
+  /// narrower than the window sat pinned at x = 0, and a page wider than the
+  /// window stopped dead at its own right edge, so there was nothing sideways
+  /// to scroll either way.
+  ///
+  /// The page still grows to whatever is written out there — `pageSize` follows
+  /// the content — so ink placed beside the page widens the page rather than
+  /// sitting on nothing.
+  /// **How far the page can travel sideways**, in screen px: the width of the
+  /// range [clampToPage] enforces, and therefore the range the horizontal
+  /// scroll bar drags through. Zero when the page is no wider than the sliver
+  /// that must stay on screen, which is when the bar has nothing to say.
+  ///
+  /// One number, asked in one place, so the bar and the clamp behind the drag
+  /// cannot disagree about how far there is to go.
+  double get horizontalTravel {
+    final ps = pageSize;
+    if (ps == null) return 0;
+    final contentW = ps.width * scale;
+    return math.max(0.0, contentW - math.min(panMinVisible, contentW));
+  }
+
   void clampToPage() {
     final ps = pageSize;
     if (ps == null || viewport == Size.zero) return;
-    double axis(double o, double vp, double contentPx) {
+    double vertical(double o, double vp, double contentPx) {
       if (contentPx <= vp) return 0; // smaller than viewport → pin top-left
       return o.clamp(vp - contentPx, 0.0); // fills → stay within the page
     }
 
+    final contentW = ps.width * scale;
+    // The page may travel left until only [panMinVisible] of it is left on
+    // screen, which is what puts the empty canvas beside it in reach. Where the
+    // page is wider than the window this is a screenful past the old limit;
+    // where it is narrower it is the whole of the fix, because the old limit
+    // was a hard 0.
+    final minVisible = math.min(panMinVisible, contentW);
+    final lo = minVisible - contentW;
+
     offset = Offset(
-      axis(offset.dx, viewport.width, ps.width * scale),
-      axis(offset.dy, viewport.height, ps.height * scale),
+      offset.dx.clamp(lo, 0.0),
+      vertical(offset.dy, viewport.height, ps.height * scale),
     );
   }
 

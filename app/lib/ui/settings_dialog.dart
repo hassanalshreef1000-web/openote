@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'phone_toolbar_sheet.dart';
 
 import 'package:flutter/material.dart';
 
@@ -388,6 +389,76 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             // that sentence, and said it second.
             _link(l.settingsLanguageContribute,
                 'https://github.com/icmric/openote/blob/master/CONTRIBUTING.md#ways-to-help-right-now'),
+            // **Where the bar sits.** The same three positions the
+            // bar's own button offers, through the same setter — the owner
+            // asked for this as a choice he makes rather than a default
+            // somebody picks for him, and a settings page is where he said he
+            // would look for it.
+            _row(
+              l.settingsBarDock,
+              _choice<BarDock>(
+                BarDock.values,
+                app.barDock,
+                app.setBarDock,
+                (v) => v.label(l),
+              ),
+              hint: l.settingsBarDockHint,
+            ),
+            // **Showing the toolbar at all.** The same switch Ctrl+Shift+B
+            // throws: hidden, the bar leaves a thin handle at the edge it left
+            // from, so this is a choice rather than a one-way door.
+            _row(
+              l.settingsShowToolbar,
+              Switch(
+                value: !app.barHidden,
+                onChanged: (on) => app.setBarHidden(!on),
+              ),
+              hint: l.settingsShowToolbarHint,
+            ),
+            // **Full screen** (F11). Here rather than on the bar because it is
+            // about the window, not the page — and the window is what this
+            // page is for.
+            _row(
+              l.settingsFullScreen,
+              Switch(
+                value: app.fullScreen,
+                onChanged: app.setFullScreen,
+              ),
+              hint: l.settingsFullScreenHint,
+            ),
+            // **Frame times, for a report of "it lags".** The numbers that used
+            // to need an instrumented installer: the engine's own build and
+            // raster times, plus the ink layers and the page background. Off,
+            // it is one bool check per timed section and nothing is written;
+            // on, it is a small readout in the corner (see `PerfOverlay`).
+            _row(
+              l.settingsPerfOverlay,
+              Switch(
+                value: app.perfOverlay,
+                onChanged: app.setPerfOverlay,
+              ),
+              hint: l.settingsPerfOverlayHint,
+            ),
+            // **The phone's two answers.** Full screen is the phone's version
+            // of the desktop's F11: the app's top bar and the system bars go,
+            // and a round button in the corner brings them back. The tool row
+            // is his to choose, in his order.
+            _row(
+              l.phoneFullScreen,
+              Switch(
+                value: app.phoneFullScreen,
+                onChanged: app.setPhoneFullScreen,
+              ),
+              hint: l.phoneFullScreenHint,
+            ),
+            _row(
+              l.phoneToolbar,
+              TextButton(
+                onPressed: () => showPhoneToolbarSheet(context, app),
+                child: Text(l.phoneToolbarEdit),
+              ),
+              hint: l.phoneToolbarHint,
+            ),
           ],
         _Group.writing => [
             _row(l.settingsSpellCheck,

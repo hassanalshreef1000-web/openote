@@ -503,6 +503,8 @@ abstract class L {
   /// **'Lasso'**
   String get barToolLasso;
 
+  String get barToolHand;
+
   /// Tooltip. Keep the key in brackets as typed.
   ///
   /// In en, this message translates to:
@@ -616,6 +618,8 @@ abstract class L {
   /// In en, this message translates to:
   /// **'Open'**
   String get commonOpen;
+
+  String get commonRefresh;
 
   /// Button: leave a flow without completing it.
   ///
@@ -2020,6 +2024,12 @@ abstract class L {
   /// In en, this message translates to:
   /// **'Nothing'**
   String get penButtonNothing;
+
+  /// Option: the pen side button moves the page instead of drawing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pan'**
+  String get penButtonPan;
 
   /// Option: the pen side button switches to the selection tool.
   ///
@@ -7259,6 +7269,146 @@ abstract class L {
   /// **'More'**
   String get barMore;
 
+  /// Toolbar position: the band above the page, as every version before this one had it.
+  ///
+  /// In en, this message translates to:
+  /// **'As it is now'**
+  String get barDockAsIsNow;
+
+  /// Toolbar position: a vertical bar down the left edge.
+  ///
+  /// In en, this message translates to:
+  /// **'Left edge'**
+  String get barDockLeft;
+
+  /// Toolbar position: a vertical bar down the right edge.
+  ///
+  /// In en, this message translates to:
+  /// **'Right edge'**
+  String get barDockRight;
+
+  /// Tooltip on the bar's own button for choosing where the bar sits.
+  ///
+  /// In en, this message translates to:
+  /// **'Toolbar position'**
+  String get barDockMenu;
+
+  /// Settings, Appearance: where the toolbar sits.
+  ///
+  /// In en, this message translates to:
+  /// **'Toolbar position'**
+  String get settingsBarDock;
+
+  /// Settings, Appearance: what the toolbar position choice does.
+  ///
+  /// In en, this message translates to:
+  /// **'Above the page, as it has always been, or a vertical bar down one edge. A side bar takes a column and gives the page its height back. Narrow, phone-sized windows keep the bar at the bottom either way.'**
+  String get settingsBarDockHint;
+
+  /// Tooltip on the thin strip a hidden toolbar leaves at its edge.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the toolbar'**
+  String get barShowToolbar;
+
+  /// Settings, Appearance: whether the toolbar is shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the toolbar'**
+  String get settingsShowToolbar;
+
+  /// Settings, Appearance: what hiding the toolbar does, and how to bring it back.
+  ///
+  /// In en, this message translates to:
+  /// **'Put the bar away and give the page the room. The thin strip at the edge it left from brings it back.'**
+  String get settingsShowToolbarHint;
+
+  /// Settings, Appearance: full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get settingsFullScreen;
+
+  /// Settings, Appearance: what full screen does, and the key for it.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide the title bar and the window's frame so the page fills the screen. F11 does the same from anywhere.'**
+  String get settingsFullScreenHint;
+
+  /// Settings, Appearance: shows frame times on screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Show frame times'**
+  String get settingsPerfOverlay;
+
+  /// Settings, Appearance: what the frame-time readout is for.
+  ///
+  /// In en, this message translates to:
+  /// **'On-screen timings for a lag report. Off costs nothing.'**
+  String get settingsPerfOverlayHint;
+
+  /// Phone: full screen, where the app bar and the system bars go away.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get phoneFullScreen;
+
+  /// Settings, Appearance: what phone full screen does and how to leave it.
+  ///
+  /// In en, this message translates to:
+  /// **'The bars go away; the corner button brings them back.'**
+  String get phoneFullScreenHint;
+
+  /// The button that leaves phone full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave full screen'**
+  String get phoneExitFullScreen;
+
+  /// The row of tools at the foot of the phone screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Toolbar buttons'**
+  String get phoneToolbar;
+
+  /// Settings, Appearance: what the toolbar-buttons screen is for.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the tools in the phone bar, and their order.'**
+  String get phoneToolbarHint;
+
+  /// Settings: the button that opens the toolbar-buttons screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get phoneToolbarEdit;
+
+  /// Toolbar buttons: the tools not in the row, offered to add.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a tool'**
+  String get phoneToolbarAdd;
+
+  /// Toolbar buttons: takes a tool out of the row.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get phoneToolbarRemove;
+
+  String get phoneToolbarReset;
+
+  /// Shortcut list: the chord that shows and hides the toolbar.
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide the toolbar'**
+  String get kmToolbar;
+
+  /// Shortcut list: the key that toggles full screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get kmFullScreen;
+
   /// Right-click on a box: stop it moving when the pen or mouse brushes it.
   ///
   /// In en, this message translates to:
@@ -9970,6 +10120,8 @@ abstract class L {
   /// In en, this message translates to:
   /// **'Lasso'**
   String get drawLasso;
+
+  String get drawHand;
 
   /// Page: the name under the button that makes things moved on the page line up with its grid. One word (owner, 1 Dec 2026); the tooltip says Snap to grid in full.
   ///

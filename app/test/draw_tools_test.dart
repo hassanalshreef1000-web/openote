@@ -69,6 +69,9 @@ void main() {
       ('Highlighter (H)', Tool.highlighter),
       ('Eraser (E)', Tool.eraser),
       ('Lasso', Tool.lasso),
+      // The tool for a pen with no side button and a tablet with no keyboard:
+      // it pans with any pointer, so it has to be reachable from the row.
+      ('Hand', Tool.hand),
     ]) {
       await tester.tap(find.byTooltip(tip));
       await tester.pumpAndSettle();
