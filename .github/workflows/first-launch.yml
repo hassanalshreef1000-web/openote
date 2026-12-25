@@ -79,14 +79,21 @@ jobs:
             -Value '{"format":2,"notebooks":[]}'
 
           $decoyFile = Get-Item (Join-Path $decoy 'workspace.json')
+          # **Ticks, not a formatted time.** A JSON round trip turns an ISO
+          # string back into a DateTime, and comparing that to a string is
+          # always unequal — the first version of this job reported "the decoy
+          # may have been read" for a timestamp that had not moved at all.
+          $disable = (fsutil behavior query disablelastaccess) -join ' '
           $before = [ordered]@{
             decoy        = $decoy
             appData      = $appData
             decoyHash    = (Get-FileHash $decoyFile.FullName -Algorithm SHA256).Hash
+            decoyAccessTicks = $decoyFile.LastAccessTimeUtc.Ticks
             decoyAccess  = $decoyFile.LastAccessTimeUtc.ToString('o')
             decoyWrite   = $decoyFile.LastWriteTimeUtc.ToString('o')
             decoyFiles   = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
             appDataExists = (Test-Path $appData)
+            disableLastAccess = $disable
           }
           $before | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $state 'before.json')
 
@@ -139,6 +146,7 @@ jobs:
           $appDataCreated = Test-Path $appDataRegistry
           $decoyHashAfter = if (Test-Path $decoyFile) { (Get-FileHash $decoyFile -Algorithm SHA256).Hash } else { 'MISSING' }
           $decoyAccessAfter = if (Test-Path $decoyFile) { (Get-Item $decoyFile).LastAccessTimeUtc.ToString('o') } else { 'MISSING' }
+          $decoyAccessTicksAfter = if (Test-Path $decoyFile) { (Get-Item $decoyFile).LastAccessTimeUtc.Ticks } else { -1 }
           $decoyFilesAfter = @(Get-ChildItem -Recurse -File $decoy | ForEach-Object { $_.FullName })
           $appDataFiles = if (Test-Path $appData) { @(Get-ChildItem -Recurse -File $appData | ForEach-Object { $_.FullName }) } else { @() }
 
@@ -170,10 +178,15 @@ jobs:
           if ($decoyFilesAfter.Count -ne $before.decoyFiles.Count) {
             $problems += 'the decoy folder gained or lost files — the app used it'
           }
-          if ($decoyAccessAfter -ne $before.decoyAccess) {
-            Write-Host '::warning::the decoy''s last-access time moved: the app may have READ it. The decision not to adopt it is proved by app/test/workspace_dir_test.dart; this is the read.'
-          } elseif ($before.decoyAccess -eq '1601-01-01T00:00:00.0000000Z') {
-            Write-Host 'note: last-access times are not maintained on this volume, so this run says nothing about reads.'
+          # **What this run can and cannot say about a READ.** A read leaves no
+          # trace except a last-access time, and Windows does not maintain those
+          # unless somebody asked it to.
+          if ($before.disableLastAccess -match 'DISABLED') {
+            Write-Host 'read evidence: NOT AVAILABLE on this runner — last-access updates are disabled (fsutil behavior query disablelastaccess), so a read would leave no trace here. The decoy being untouched and the app-data workspace being created and used is what this run proves; the resolver test proves the decision.'
+          } elseif ($decoyAccessTicksAfter -ne $before.decoyAccessTicks) {
+            Write-Host '::warning::the decoy''s last-access time moved: the app may have READ it. Not adopting it is proved by app/test/workspace_dir_test.dart; this is the read, and it is worth knowing about.'
+          } else {
+            Write-Host 'read evidence: the decoy''s last-access time did not move, and last-access updates are enabled on this volume, so the app did not read it during this run.'
           }
 
           if ($problems.Count -gt 0) {
