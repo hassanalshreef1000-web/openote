@@ -1167,11 +1167,21 @@ class _PageCanvasState extends State<PageCanvas> {
     // one, and erases everything within the radius of that segment.
     final from = _eraseFrom ?? pt;
     _eraseFrom = pt;
-    // A jump is not a sweep: a pen that leaves the digitiser and comes back
-    // hundreds of pixels away would otherwise rub a line across the page that
-    // nobody drew. Anything longer than a few radii is a fresh contact.
-    final jumped = (from - pt).distance > radius * 6;
-    final a = jumped ? pt : from;
+    // **Every sample sweeps the whole path since the last one, however far
+    // apart they are.** There used to be a distance guard here: a gap longer
+    // than six radii was treated as a fresh contact, on the reasoning that a
+    // pen which left the digitiser and came back would otherwise rub a line
+    // across the page that nobody drew. That reasoning does not hold - a lift
+    // ends the gesture, and `_eraseFrom` is reset to null on every pointer
+    // down, so a returning pen starts its own sweep and can never inherit the
+    // previous one. What the guard actually did was drop the sweep on a fast
+    // drag: the eraser erased the two ends of the sample gap and nothing
+    // between them, which is *"there are parts he passes over with the eraser
+    // that do not get erased at all"*. The radius is in page units, so the
+    // guard's threshold was fixed in page units while a screen-space sample
+    // gap shrinks as the page is magnified - it bit hardest at low zoom, on a
+    // long document.
+    final a = from;
     final circle = Rect.fromPoints(a, pt).inflate(radius);
     // INK-6: 'area' rubs ink out mid-stroke (splitting survivors); 'stroke'
     // removes any stroke the eraser touches whole, the mode that makes
