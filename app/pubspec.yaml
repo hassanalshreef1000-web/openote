@@ -11,6 +11,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Opening a link on Android. The hand-off used to run `xdg-open` there,
+  # which does not exist on Android, so the OneNote sign-in never reached a
+  # browser. Already in the lock file as a transitive dependency.
+  url_launcher: ^6.3.2
   # Translation (see docs/planning/v0.24-road-to-1.0.md §Languages). The
   # generated `AppLocalizations` is CHECKED IN under lib/l10n rather than
   # produced into a synthetic package at build time, so it is reviewable in a

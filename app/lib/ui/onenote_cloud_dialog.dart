@@ -36,6 +36,7 @@ import '../export/onenote_queue.dart';
 import '../l10n/l10n.dart';
 import '../l10n/labels.dart' show graphProblemIn;
 import '../onenote/graph_auth.dart';
+import '../onenote/graph_problem.dart' show GraphProblem;
 import '../onenote/graph_client.dart';
 import '../state/app_state.dart';
 import '../theme/onote_theme.dart';
@@ -119,6 +120,14 @@ class _OneNoteDialogState extends State<_OneNoteDialog> {
       await _load();
     } on GraphAuthException catch (e) {
       _fail(e.message, e.details);
+    } catch (e) {
+      // **Anything else must still clear the spinner.** Only
+      // GraphAuthException used to be caught, so a failure from outside that
+      // class — the loopback server unable to bind, for one — escaped with
+      // `_busy` still true, and the panel showed "Waiting for your browser…"
+      // for ever with no error. That is exactly what the owner saw on the
+      // phone, and it hid the real cause behind a wait.
+      _fail(GraphProblem.noBrowser.name, '$e');
     }
   }
 
