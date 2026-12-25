@@ -80,6 +80,13 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^4.0.0
   flutter_launcher_icons: ^0.14.1
+  # test/workspace_dir_test.dart answers path_provider with a fake, so the real
+  # Repository.resolveWorkspaceDir runs against two folders the test controls.
+  # Both are already in the lock file as transitive dependencies of
+  # path_provider; naming them here is what makes importing them in a test
+  # legitimate rather than a lint error.
+  path_provider_platform_interface: ^2.1.2
+  plugin_platform_interface: ^2.1.8
 
 # Run once after `flutter create` + `flutter pub get`:
 #   dart run flutter_launcher_icons
