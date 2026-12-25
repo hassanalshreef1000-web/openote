@@ -171,7 +171,9 @@ void main() {
     // A cache that was not invalidated shows up here as a different stroke list
     // from the one the block now holds.
     final painters = t
-        .widgetList<InkPainter>(find.byType(InkPainter))
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((w) => w.painter)
+        .whereType<InkPainter>()
         .where((p) => p.wet == null)
         .toList();
     expect(painters, isNotEmpty, reason: 'no committed ink layer on the page');
