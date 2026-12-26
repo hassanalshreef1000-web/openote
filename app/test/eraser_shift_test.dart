@@ -238,7 +238,7 @@ void main() {
     late String second;
     await t.runAsync(() async {
       first = pages.first.id;
-      final nb = await repo.createNotebook('Elsewhere');
+      await repo.createNotebook('Elsewhere');
       app.reloadNodes();
       second = app.nodes.firstWhere((n) => n.kind == NodeKind.page).id;
       await app.selectPage(first);
