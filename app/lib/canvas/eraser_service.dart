@@ -62,8 +62,10 @@ class EraserService {
       Stroke stroke, Offset from, Offset to, double radius) {
     final n = stroke.x.length;
     if (n == 0) return false;
-    // The ink's edge, not the centre line's: see [halfWidth].
-    final r = radius + halfWidth(stroke);
+    // The ink's edge plus the cap, exactly as [sliceCapsule] cuts it - the two
+    // have to agree, or the eraser touches a stroke and then declines to cut
+    // it. See the radius note in [sliceCapsule].
+    final r = radius + 2 * halfWidth(stroke);
 
     // 1. Broad-phase rejection: the stroke's box against the capsule's box.
     final b = stroke.bounds();
@@ -103,7 +105,17 @@ class EraserService {
     // **Cut at the ink's edge, not the centre line's.** The eraser's own radius
     // is what the ring shows; the stroke's half width is what the paint adds
     // outside that line, and ink inside the swept area is ink that must go.
-    final r = radius + halfWidth(stroke);
+    //
+    // **And stand off by one more half width, for the cap.** The outline is
+    // filled with a round cap at every end, and a fragment's end is a cap of
+    // radius half the stroke width. Cutting the centre line at `radius + half
+    // width` therefore left ink reaching to `radius` - half a stroke width
+    // inside the band the eraser had just cleared, and on a thick stroke that
+    // is twenty page units of ink filling the gap back in from both sides.
+    // Cutting at `radius + 2 * half width` puts the cap's outer edge exactly on
+    // the eraser's edge, which is where the ink is supposed to stop.
+    final hw = halfWidth(stroke);
+    final r = radius + 2 * hw;
 
     // 1. Broad phase, exactly as the hit test.
     final b = stroke.bounds();

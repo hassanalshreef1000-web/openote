@@ -112,7 +112,10 @@ void main() {
       // `EraserService.halfWidth`, and the fragments it used to leave behind).
       final left = out.first.bounds().maxX;
       final right = out.last.bounds().minX;
-      final reach = 12 + EraserService.halfWidth(s);
+      // The ink's half width twice: once because the outline is drawn that far
+      // outside the centre line, and once because the fragment's end is a cap
+      // of that radius, which reaches back toward the eraser.
+      final reach = 12 + 2 * EraserService.halfWidth(s);
       expect(right - left, closeTo(2 * reach, 1),
           reason: 'the ink should stop at the eraser, not at a sample');
     });
@@ -135,9 +138,10 @@ void main() {
 
     test('the hit test and the slice agree about a near miss', () {
       final s = _stroke(_line(50, y: 0));
-      // Just outside the reach of the ink: the eraser's radius plus the
-      // stroke's own half width, and then a whole unit clear of that.
-      final near = Offset(100, 9 + EraserService.halfWidth(s) + 1);
+      // Just outside the reach of the ink: the eraser's radius, plus the
+      // stroke's own half width, plus the half width the fragment's cap reaches
+      // back - and then a whole unit clear of that.
+      final near = Offset(100, 9 + 2 * EraserService.halfWidth(s) + 1);
       expect(EraserService.hitTestStroke(s, near, 9), isFalse);
       expect(EraserService.sliceStroke(s, near, 9).length, 1);
 
