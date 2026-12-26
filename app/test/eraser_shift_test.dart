@@ -56,8 +56,9 @@ void main() {
   });
 
   /// The line the sweep follows, in page units. Screen and page coincide in
-  /// this canvas, so this is the gesture's own y.
-  const bandY = 73.0;
+  /// this canvas, so this is the gesture's own y - and it is well below the
+  /// page's title band, which claims pointers up there and drops them.
+  const bandY = 135.0;
   const eraserSize = 30.0;
   const strokeSize = 4.0;
   const halfWidth = strokeSize / 2;
@@ -72,7 +73,7 @@ void main() {
             colorHex: '#211F1B',
             size: strokeSize,
             x: List<double>.filled(21, 40.0 + i * 16),
-            y: [for (var k = 0; k <= 20; k++) 40.0 + k * 3.5],
+            y: [for (var k = 0; k <= 20; k++) 100.0 + k * 3.5],
             p: List<double>.filled(21, 0.5),
             t: [for (var k = 0; k <= 20; k++) k * 8],
           ),
@@ -108,7 +109,7 @@ void main() {
     });
     await t.runAsync(() async {
       app.addBlock(
-        Block(type: BlockType.ink, x: 40, y: 40, w: 200, h: 70, content: {
+        Block(type: BlockType.ink, x: 40, y: 100, w: 200, h: 70, content: {
           kStrokesKey: [for (final s in strokes) s.toJson()],
         }),
         recordUndo: false,
@@ -292,11 +293,13 @@ void main() {
     await sweep(t);
     for (var pass = 0; pass < 4; pass++) {
       if (strokesOnPage().isEmpty) break;
-      final g = await t.startGesture(Offset(40, 45 + pass * 18),
+      // Below the title band, which claims pointers near the top of the page
+      // and drops them - the same trap the durable erase test records.
+      final g = await t.startGesture(Offset(40, 100 + pass * 20),
           kind: PointerDeviceKind.mouse);
       await t.pump();
       for (var x = 80.0; x <= 240; x += 40) {
-        await g.moveTo(Offset(x, 45 + pass * 18));
+        await g.moveTo(Offset(x, 100 + pass * 20));
         await t.pump();
       }
       await g.up();

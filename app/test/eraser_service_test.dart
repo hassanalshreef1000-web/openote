@@ -138,9 +138,10 @@ void main() {
 
     test('the hit test and the slice agree about a near miss', () {
       final s = _stroke(_line(50, y: 0));
-      // Just outside the reach of the ink: the eraser's radius plus the
-      // stroke's own half width, and then a whole unit clear of that.
-      final near = Offset(100, 9 + EraserService.halfWidth(s) + 1);
+      // Just outside the reach of the ink: the eraser's radius, plus the
+      // stroke's own half width, plus the half width the fragment's cap reaches
+      // back - and then a whole unit clear of that.
+      final near = Offset(100, 9 + 2 * EraserService.halfWidth(s) + 1);
       expect(EraserService.hitTestStroke(s, near, 9), isFalse);
       expect(EraserService.sliceStroke(s, near, 9).length, 1);
 
