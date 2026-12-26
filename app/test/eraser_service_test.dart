@@ -112,7 +112,10 @@ void main() {
       // `EraserService.halfWidth`, and the fragments it used to leave behind).
       final left = out.first.bounds().maxX;
       final right = out.last.bounds().minX;
-      final reach = 12 + EraserService.halfWidth(s);
+      // The ink's half width twice: once because the outline is drawn that far
+      // outside the centre line, and once because the fragment's end is a cap
+      // of that radius, which reaches back toward the eraser.
+      final reach = 12 + 2 * EraserService.halfWidth(s);
       expect(right - left, closeTo(2 * reach, 1),
           reason: 'the ink should stop at the eraser, not at a sample');
     });
