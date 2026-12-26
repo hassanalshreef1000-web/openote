@@ -129,7 +129,19 @@ class EraserService {
     // stroke with no timing (imported handwriting) simply has none to carry,
     // which is why nothing here indexes `t` blindly.
     final runs = <List<_Pt>>[];
+    // Which of a run's ends the eraser cut, as opposed to ends the stroke
+    // already had. A cut end has to be pulled back by the ink's half width
+    // before it is drawn: the outline is filled with a round cap at every end,
+    // and a cap at a cut end reaches half a stroke width back into the band the
+    // eraser just cleared. On a thin stroke that is two units and nobody sees
+    // it; on a thick one it is twenty, and the erased gap fills back in with
+    // the neighbours' caps - *"when I erase it pushed the lines"*, *"it bushes
+    // strokes"*. Pulling the centreline back by the half width puts the cap's
+    // outer edge exactly on the cut, which is where the ink should stop.
+    final cutStarts = <bool>[];
+    final cutEnds = <bool>[];
     var run = <_Pt>[];
+    var runCutStart = false;
 
     _Pt at(int i) => _Pt(
           stroke.x[i],
@@ -160,8 +172,13 @@ class EraserService {
           continue;
         }
         run.add(chord.$1);
-        if (run.length > 1) runs.add(run);
+        if (run.length > 1) {
+          runs.add(run);
+          cutStarts.add(runCutStart);
+          cutEnds.add(true);
+        }
         run = [chord.$2, p2];
+        runCutStart = true;
         continue;
       }
       if (p1Inside && p2Inside) continue; // both erased
@@ -170,21 +187,36 @@ class EraserService {
         // Leaving: the next run starts at the edge, and [p2] is its second
         // point — the loop will not add it anywhere else.
         run = [_crossing(p1, p2, isInside, true), p2];
+        runCutStart = true;
       } else {
         // Entering: the surviving run ends at the edge, and the next one is
         // empty until the eraser is left again.
         run.add(_crossing(p1, p2, isInside, false));
-        if (run.length > 1) runs.add(run);
+        if (run.length > 1) {
+          runs.add(run);
+          cutStarts.add(runCutStart);
+          cutEnds.add(true);
+        }
         run = [];
+        runCutStart = false;
       }
     }
 
-    if (run.length > 1) runs.add(run);
+    if (run.length > 1) {
+      runs.add(run);
+      cutStarts.add(runCutStart);
+      cutEnds.add(false);
+    }
     if (runs.isEmpty) return [];
 
+    final ink = halfWidth(stroke);
     return [
-      for (final kept in runs)
-        if (kept.isNotEmpty) _strokeFrom(kept, stroke),
+      for (var k = 0; k < runs.length; k++)
+        if (runs[k].isNotEmpty)
+          _strokeFrom(
+            _pullIn(runs[k], ink, cutStarts[k], cutEnds[k]),
+            stroke,
+          ),
     ];
   }
 
@@ -258,6 +290,29 @@ class EraserService {
       }
     }
     return b;
+  }
+
+  /// A run with its cut ends pulled back by [ink] (the stroke's half width),
+  /// so the round cap the outline puts on that end stops at the cut instead of
+  /// reaching back into the erased band.
+  ///
+  /// Never more than half the end segment, so a fragment that is shorter than
+  /// the brush cannot be turned inside out or collapsed to a point.
+  static List<_Pt> _pullIn(List<_Pt> run, double ink, bool atStart, bool atEnd) {
+    if (run.length < 2 || ink <= 0 || (!atStart && !atEnd)) return run;
+    final pts = List<_Pt>.of(run);
+    _Pt pull(int from, int to) {
+      final a = pts[from], b = pts[to];
+      final dx = b.x - a.x, dy = b.y - a.y;
+      final len = math.sqrt(dx * dx + dy * dy);
+      if (len <= 1e-6) return a;
+      final step = math.min(ink, len * 0.5);
+      return _Pt(a.x + dx / len * step, a.y + dy / len * step, a.p, a.t);
+    }
+
+    if (atStart) pts[0] = pull(0, 1);
+    if (atEnd) pts[pts.length - 1] = pull(pts.length - 1, pts.length - 2);
+    return pts;
   }
 
   /// One surviving run, as a stroke of ours: the same brush, and the optional

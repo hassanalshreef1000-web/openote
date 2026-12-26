@@ -170,13 +170,17 @@ void main() {
       for (var i = 0; i < s.x.length; i++) {
         final p = Offset(s.x[i], s.y[i]);
         // A surviving point is either one of the original points, or a splice
-        // point the cut inserted on the capsule's own edge.
+        // point the cut inserted at the capsule's own edge - and since the fix
+        // for the bushy survivors, that splice point is pulled back along the
+        // survivor by the ink's half width, so the round cap the outline draws
+        // on it stops at the cut instead of reaching back into the band.
         final onOriginal = originals.any((o) => (o - p).distance <= 0.75);
-        final onEdge = (distanceToSweep(p) - reach).abs() <= 1.5;
+        final d = distanceToSweep(p);
+        final onEdge = d >= reach - 1.5 && d <= reach + halfWidth + 1.5;
         if (!onOriginal && !onEdge) {
           moved.add('(${p.dx.toStringAsFixed(2)}, ${p.dy.toStringAsFixed(2)}) '
-              'is ${(distanceToSweep(p) - reach).abs().toStringAsFixed(2)} '
-              'from the band edge and matches no original point');
+              'is ${d.toStringAsFixed(2)} from the sweep axis, outside the '
+              'cut band, and matches no original point');
         }
       }
     }
@@ -267,6 +271,60 @@ void main() {
             reason: 'stroke $i point $k moved across a save');
       }
     }
+
+    app.cancelPendingSave();
+  });
+
+  // **A block that goes empty must stay gone.**
+  //
+  // The recording's first half is exactly this: the ink disappears completely,
+  // the page is blank for about three seconds, and then ink comes back and
+  // grows into a mass denser than the drawing that went away. If the empty
+  // block is only gone from memory and comes back from the store on the next
+  // page load, that is what it would look like.
+  testWidgets('erasing the last stroke leaves the page empty for good',
+      (t) async {
+    if (!haveSqlite) return markTestSkipped('sqlite unavailable');
+    await openPage(t, scribble());
+
+    // Sweep the whole band, then a second pass higher up, until nothing is
+    // left. Three passes because the first leaves fragments at the edges.
+    await sweep(t);
+    for (var pass = 0; pass < 4; pass++) {
+      if (strokesOnPage().isEmpty) break;
+      final g = await t.startGesture(Offset(40, 45 + pass * 18),
+          kind: PointerDeviceKind.mouse);
+      await t.pump();
+      for (var x = 80.0; x <= 240; x += 40) {
+        await g.moveTo(Offset(x, 45 + pass * 18));
+        await t.pump();
+      }
+      await g.up();
+      await t.pump();
+      await t.pump();
+    }
+    expect(strokesOnPage(), isEmpty,
+        reason: 'the passes were meant to take every stroke; if ink is left, '
+            'this test has not reached the state the recording shows');
+
+    late String first;
+    late String second;
+    await t.runAsync(() async {
+      await app.flushSave();
+      first = app.nodes.firstWhere((n) => n.kind == NodeKind.page).id;
+      await repo.createNotebook('Elsewhere');
+      app.reloadNodes();
+      second = app.nodes.firstWhere((n) => n.kind == NodeKind.page).id;
+      await app.selectPage(second);
+      await app.selectPage(first);
+    });
+    await t.pump();
+    await t.pump();
+
+    expect(strokesOnPage(), isEmpty,
+        reason: 'ink came back on a page it had been erased off: the empty '
+            'block was removed in memory but not in the store, so the next '
+            'load put the old drawing back');
 
     app.cancelPendingSave();
   });
