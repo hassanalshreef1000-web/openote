@@ -492,6 +492,7 @@ class Stroke {
     List<double>? ty,
     List<int>? t,
     int? strokeStart,
+    bool streamlined = false,
   })  : id = id ?? newId(),
         x = x ?? [],
         y = y ?? [],
@@ -499,7 +500,8 @@ class Stroke {
         tx = tx ?? [],
         ty = ty ?? [],
         t = t ?? [],
-        strokeStart = strokeStart ?? nowMs();
+        strokeStart = strokeStart ?? nowMs(),
+        streamlined = streamlined;
 
   final String id;
   final String tool; // pen | highlighter
@@ -531,11 +533,28 @@ class Stroke {
   /// again. Importers pass 0 for "no time known".
   final int strokeStart;
 
+  /// **The points are already the positions the outline solver produced.**
+  ///
+  /// `InkPainter` draws a stroke by solving a variable-width outline from its
+  /// points with perfect-freehand, and that solver is *history-dependent*:
+  /// `streamline` interpolates every point toward the one before it. A stroke
+  /// the area eraser has cut therefore cannot be re-solved as fragments - the
+  /// same points, solved from a different start, put the centreline somewhere
+  /// else, which is ink that moves under the eraser (reported as *"it is still
+  /// pushed"*, and measured: `eraser_pixel_test.dart`).
+  ///
+  /// So the eraser cuts the SOLVED geometry and carries the result here, and
+  /// the painter solves a streamlined stroke with `streamline: 0`, which leaves
+  /// those positions exactly where they are. A stroke that has never been cut
+  /// keeps the flag false and draws exactly as it always did.
+  final bool streamlined;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'brush': {'tool': tool, 'color': colorHex, 'size': size, 'opacity': opacity},
         'x': x, 'y': y, 'p': p, 'tx': tx, 'ty': ty,
         't': t, 'strokeStart': strokeStart,
+        if (streamlined) 'streamlined': true,
       };
 
   factory Stroke.fromJson(Map<String, dynamic> j) {
@@ -553,6 +572,7 @@ class Stroke {
       ty: ((j['ty'] as List?) ?? const []).map((e) => (e as num).toDouble()).toList(),
       t: ((j['t'] as List?) ?? const []).map((e) => (e as num).toInt()).toList(),
       strokeStart: (j['strokeStart'] as num?)?.toInt(),
+      streamlined: j['streamlined'] == true,
     );
   }
 
@@ -579,6 +599,7 @@ class Stroke {
         ty: _channel(ty, from, to),
         t: _channel(t, from, to),
         strokeStart: strokeStart,
+        streamlined: streamlined,
       );
 
   static List<T> _channel<T>(List<T> src, int from, int to) =>

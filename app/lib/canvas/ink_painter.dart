@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, visibleForTesting;
 import 'package:perfect_freehand/perfect_freehand.dart';
@@ -165,23 +167,84 @@ class InkPainter extends CustomPainter {
     canvas.drawPath(path, paint);
   }
 
-  /// Solve the outline of points `[from, to)` into a fillable path.
-  static Path? _outlineRange(Stroke s, int from, int to) {
-    final hasPressure = s.p.isNotEmpty;
-    final points = [
-      for (var i = from; i < to; i++)
-        PointVector(s.x[i], s.y[i], hasPressure ? s.p[i] : 0.5),
-    ];
-    final outline = getStroke(
-      points,
-      options: StrokeOptions(
+  /// **The options every solve of [s] uses, in one place.**
+  ///
+  /// The eraser solves a stroke with these before it cuts it
+  /// ([EraserService.frozenGeometry] is the caller), and the painter solves it
+  /// with these when it draws it. Two copies of these numbers would drift, and
+  /// the drift would be ink: the cut would freeze one centreline and the
+  /// painter would draw another.
+  static StrokeOptions optionsFor(Stroke s) => StrokeOptions(
         size: s.size * (s.tool == 'highlighter' ? 3 : 1),
         thinning: s.tool == 'highlighter' ? 0.0 : 0.6,
         smoothing: 0.5,
-        streamline: 0.5,
-        simulatePressure: !hasPressure,
-      ),
+        // A stroke the eraser has cut carries the positions this solver
+        // produced ([Stroke.streamlined]); streamline 0 keeps them exactly
+        // there. Solving a fragment with the usual 0.5 would pull every point
+        // of it toward the fragment's own first point - that is the ink moving
+        // under the eraser.
+        streamline: s.streamlined ? 0.0 : 0.5,
+        simulatePressure: s.p.isEmpty,
+      );
+
+  /// The pressure at each point of [s], as [optionsFor] reads it.
+  static double _pressureAt(Stroke s, int i) =>
+      i < s.p.length ? s.p[i] : 0.5;
+
+  /// The points [s] is drawn through, as the outline solver sees them: the
+  /// same points, after `streamline` has interpolated each one toward the one
+  /// before it.
+  static List<StrokePoint> solvedPoints(Stroke s) {
+    // `getStrokePoints` is declared as a bare `List` in the package, so the
+    // elements are cast here rather than assigned straight into a typed list.
+    final raw = getStrokePoints(
+      [
+        for (var i = 0; i < s.x.length; i++)
+          PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
+      ],
+      options: optionsFor(s),
     );
+    return [for (final q in raw) q as StrokePoint];
+  }
+
+  /// **The width channel the outline pass will use, one pressure per solved
+  /// point.**
+  ///
+  /// A stroke with a pressure channel already has it. A stroke WITHOUT one has
+  /// its pressure simulated, from each point's distance and the previous
+  /// point's simulated pressure, seeded with a running average over the first
+  /// ten - so the widths a fragment gets depend on where the fragment starts,
+  /// and a cut would change the width of the ink it leaves behind. The eraser
+  /// asks for these once and stores them as the fragment's pressure channel.
+  ///
+  /// Copied from perfect_freehand's `getStrokeOutlinePoints` (MIT), which is
+  /// the only way to get the numbers out: the package's
+  /// `rememberSimulatedPressure` asserts `isComplete`, and the painter does not
+  /// draw complete strokes.
+  static List<double> paintedPressures(Stroke s, List<StrokePoint> solved) {
+    if (solved.isEmpty) return const [];
+    if (s.p.isNotEmpty) return [for (final q in solved) q.pressure];
+    final size = optionsFor(s).size;
+    var smoothed = solved.first.pressure;
+    for (final q in solved.take(math.min(10, solved.length - 1))) {
+      smoothed = (smoothed + q.simulatePressure(smoothed, size)) / 2;
+    }
+    var prev = smoothed;
+    final out = <double>[];
+    for (final q in solved) {
+      prev = q.simulatePressure(prev, size);
+      out.add(prev);
+    }
+    return out;
+  }
+
+  /// Solve the outline of points `[from, to)` into a fillable path.
+  static Path? _outlineRange(Stroke s, int from, int to) {
+    final points = [
+      for (var i = from; i < to; i++)
+        PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
+    ];
+    final outline = getStroke(points, options: optionsFor(s));
     if (outline.isEmpty) return null;
     // Use dx/dy: getStroke's outline points are Offsets in some
     // perfect_freehand versions and PointVectors (an Offset subclass) in

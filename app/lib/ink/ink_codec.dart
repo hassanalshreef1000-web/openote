@@ -324,8 +324,14 @@ abstract final class InkCodec {
       final hasP = s.p.isNotEmpty;
       final hasT = s.t.isNotEmpty;
       final hasTilt = s.tx.isNotEmpty || s.ty.isNotEmpty;
+      // Bit 3 is [Stroke.streamlined]: the points are the positions the
+      // outline solver produced and must not be solved again. A reader that
+      // predates it ignores the bit and re-solves the fragment, which is what
+      // every build did before the cut froze geometry - the ink moves on that
+      // reader, it does not go missing.
       body
-        ..u8((hasP ? 1 : 0) | (hasT ? 2 : 0) | (hasTilt ? 4 : 0))
+        ..u8((hasP ? 1 : 0) | (hasT ? 2 : 0) | (hasTilt ? 4 : 0) |
+            (s.streamlined ? 8 : 0))
         ..uvar(brushIx['${s.tool}|${s.colorHex}|${s.size}|${s.opacity}']!)
         ..uvar(math.max(0, s.strokeStart - baseTime))
         ..uvar(s.x.length);
@@ -591,6 +597,7 @@ abstract final class InkCodec {
           ty: tys[i],
           t: ts[i],
           strokeStart: starts[i],
+          streamlined: sflags[i] & 8 != 0,
         )
     ];
   }
