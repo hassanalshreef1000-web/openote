@@ -2497,27 +2497,28 @@ class _PageCanvasState extends State<PageCanvas> {
                         // sample: sixty filled antialiased paths on a
                         // page-long scribble, every hundredth of a second.
                         // That is the lag a dense full-page stroke produces.
-                        // Behind its own repaint boundary this layer is
-                        // composited from cache and only invalidated when
-                        // another piece bakes, so the per-sample cost is the
-                        // live end and nothing else. See [WetSettledPainter].
+                        // **One layer per baked piece, not one for the whole
+                        // stroke.** Behind a single repaint boundary the
+                        // settled ink was composited from cache between bakes,
+                        // but a bake invalidated that layer and re-rasterised
+                        // the WHOLE stroke: measured 5.5 ms at 500 points, 37.6
+                        // at 5,000 and 66.8 at 10,000, redone every 32 points
+                        // while the pen moved - the hitch a single long stroke
+                        // produces and hundreds of short ones do not. A piece
+                        // per layer makes a bake cost the piece, not the stroke.
+                        // See [WetSettledLayer].
                         Positioned(
                           left: 0,
                           top: 0,
                           child: IgnorePointer(
-                            child: RepaintBoundary(
-                              child: CustomPaint(
-                                size: Size.zero,
-                                painter: WetSettledPainter(
-                                  stroke: _wet,
-                                  cache: _wet == null
-                                      ? null
-                                      : InkPainter.cacheFor(_wet!),
-                                  autoColor: context.surfaces.textStrong,
-                                  documentRects: app.documentRects,
-                                  overDocument: OnoteColors.inkOnDocument,
-                                ),
-                              ),
+                            child: WetSettledLayer(
+                              stroke: _wet,
+                              cache: _wet == null
+                                  ? null
+                                  : InkPainter.cacheFor(_wet!),
+                              autoColor: context.surfaces.textStrong,
+                              documentRects: app.documentRects,
+                              overDocument: OnoteColors.inkOnDocument,
                             ),
                           ),
                         ),
