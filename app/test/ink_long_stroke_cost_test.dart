@@ -136,6 +136,16 @@ void main() {
       picture.dispose();
       report('$n points, committed layer frame', sw.elapsedMicroseconds,
           solves: InkPainter.outlineSolves);
+      // **The same stroke as the committed layer draws it now**: solved in
+      // pieces, cold, before any raster. A pen-up pays this once, and the
+      // pieces the pen already solved are handed over instead (see
+      // [InkPainter.adoptWetPieces]), so this is the worst case.
+      InkPainter.outlineSolves = 0;
+      final swPieces = Stopwatch()..start();
+      final committedPieces = InkPainter.debugCommittedPieces(live);
+      swPieces.stop();
+      report('$n points, committed pieces solved', swPieces.elapsedMicroseconds,
+          solves: InkPainter.outlineSolves, pieces: committedPieces.length);
     }
   });
 

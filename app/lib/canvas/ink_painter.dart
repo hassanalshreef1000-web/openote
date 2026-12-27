@@ -373,6 +373,73 @@ class InkPainter extends CustomPainter {
   static WetOutlineCache cacheFor(Stroke s) =>
       _wetOutlines[s] ??= WetOutlineCache();
 
+  /// **Committed ink is drawn in pieces too.**
+  ///
+  /// The wet layer draws each baked piece in a layer of its own, so a bake
+  /// costs the piece instead of the stroke (see [WetSettledLayer]). The
+  /// committed layer had the same shape of problem one step later: one path per
+  /// stroke in one layer, so any change that invalidated the layer re-rasterised
+  /// every stroke on the page - including the stroke that was just committed,
+  /// solved again from scratch even though the pen had already solved it in
+  /// pieces.
+  ///
+  /// So a committed stroke is drawn as the same kind of pieces, each in its own
+  /// layer at the piece's own bounds ([CommittedInkLayer]). This is where those
+  /// paths come from: solved once per stroke object, in [_chunk] point ranges
+  /// with the same two points of overlap the wet cache uses, so the seams are
+  /// inside ink. Only opaque ink is chunked - a highlighter (multiply) or any
+  /// stroke with an opacity would darken at every seam - and a short stroke is
+  /// one piece, so a page of short marks stays one layer per mark.
+  static final Expando<List<Path>> _committedPieces =
+      Expando<List<Path>>('inkCommittedPieces');
+
+  /// The pieces [s] draws as committed ink, solved on first ask.
+  static List<Path> committedPieces(Stroke s) {
+    final hit = _committedPieces[s];
+    if (hit != null) return hit;
+    final n = s.x.length;
+    final out = <Path>[];
+    if (n == 0) return _committedPieces[s] = out;
+    if (!_chunkable(s) || n <= _chunk * 2) {
+      final whole = _outlineRange(s, 0, n);
+      if (whole != null) out.add(whole);
+    } else {
+      for (var from = 0; from < n; from += _chunk) {
+        final piece =
+            _outlineRange(s, from < 2 ? 0 : from - 2, math.min(n, from + _chunk));
+        if (piece != null) out.add(piece);
+      }
+    }
+    return _committedPieces[s] = out;
+  }
+
+  /// **Take the pieces the pen already solved.**
+  ///
+  /// Committing a stroke decodes it from the block's JSON into a new [Stroke]
+  /// object, so the wet cache - keyed by object identity - does not follow it,
+  /// and the committed layer would solve a 10,000-point stroke again from
+  /// nothing at the exact moment the pen lifts. The points are the same points,
+  /// so the pieces the pen solved are the pieces this stroke draws: hand them
+  /// over, and finish the tail the wet cache deliberately leaves live.
+  static void adoptWetPieces(Stroke s, WetOutlineCache c) {
+    if (_committedPieces[s] != null || !_chunkable(s)) return;
+    if (c.baked <= 0 || c.pieces.isEmpty) return;
+    final n = s.x.length;
+    if (n == 0) return;
+    final out = List<Path>.of(c.pieces);
+    final from = c.baked < 2 ? 0 : c.baked - 2;
+    if (from < n) {
+      final rest = _outlineRange(s, from, n);
+      if (rest != null) out.add(rest);
+    }
+    _committedPieces[s] = out;
+  }
+
+  /// Visible for tests: what a committed stroke is drawn in, and how many
+  /// solves that took.
+  @visibleForTesting
+  static List<Path> debugCommittedPieces(Stroke s) => committedPieces(s);
+
   @override
   bool shouldRepaint(covariant InkPainter old) =>
       old.wet != wet ||
@@ -507,7 +574,7 @@ class WetSettledLayer extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             for (var i = 0; i < c.pieces.length; i++)
-              _WetPiece(
+              _InkPiece(
                 key: ValueKey<int>(i),
                 piece: c.pieces[i],
                 paint: paint,
@@ -519,9 +586,96 @@ class WetSettledLayer extends StatelessWidget {
   }
 }
 
-/// One baked piece, in a layer of its own, sized to the piece.
-class _WetPiece extends StatelessWidget {
-  const _WetPiece({super.key, required this.piece, required this.paint});
+/// **The committed ink of a page, one layer per piece.**
+///
+/// The committed layer used to be one `InkPainter` drawing one path per stroke
+/// into one layer. That layer is cached, so drawing does not pay for it - but
+/// anything that invalidates it pays for the WHOLE page: every stroke is
+/// re-issued as a `drawPath` and re-rasterised, and a stroke that has just been
+/// committed is solved from scratch at the same moment. On a page carrying one
+/// very long stroke that is the pen-up pause; on a page of hundreds of marks it
+/// is every erase sample and every undo.
+///
+/// So each stroke is drawn as the pieces it was solved in
+/// ([InkPainter.committedPieces]), each piece in its own repaint boundary at its
+/// own bounds. A change to one stroke then invalidates that stroke's pieces and
+/// nothing else, and the cost of the frame follows what changed rather than what
+/// the page contains.
+///
+/// Strokes a drag is carrying are NOT drawn here: their coordinates are not
+/// rewritten per sample, so they are drawn shifted by the drag at paint time, on
+/// a layer of their own (see `page_canvas.dart`).
+class CommittedInkLayer extends StatelessWidget {
+  const CommittedInkLayer({
+    super.key,
+    required this.strokes,
+    required this.autoColor,
+    required this.documentRects,
+    required this.overDocument,
+  });
+
+  final List<Stroke> strokes;
+  final Color autoColor;
+  final List<Rect> documentRects;
+  final Color? overDocument;
+
+  @override
+  Widget build(BuildContext context) {
+    if (strokes.isEmpty) return const SizedBox.shrink();
+    // **A page with blended ink keeps the single layer it has always had.**
+    //
+    // `multiply` blends with what is already on the canvas, and a repaint
+    // boundary is exactly the thing that can cut a stroke off from the ink it
+    // was blending with: a highlighter in a layer of its own would stop
+    // darkening the writing under it and start covering it. So the piece layers
+    // are used only where nothing blends - opaque pen ink, which is the ink that
+    // makes a page heavy - and a page carrying a highlighter or any stroke with
+    // an opacity is drawn exactly as before, one path per stroke in one layer.
+    final allOpaque =
+        strokes.every((s) => s.tool != 'highlighter' && s.opacity >= 1.0);
+    if (!allOpaque) {
+      return CustomPaint(
+        size: Size.zero,
+        painter: InkPainter(strokes,
+            autoColor: autoColor,
+            documentRects: documentRects,
+            overDocument: overDocument),
+      );
+    }
+    // One painter for the whole layer, used only to ask what paint each stroke
+    // draws with - so the pieces cannot disagree with the wet layer about the
+    // colour, the opacity or the blend mode of one stroke.
+    final ink = InkPainter(const <Stroke>[],
+        autoColor: autoColor,
+        documentRects: documentRects,
+        overDocument: overDocument);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (final s in strokes) ..._piecesOf(s, ink),
+      ],
+    );
+  }
+
+  /// One stroke's pieces, each its own layer.
+  List<Widget> _piecesOf(Stroke s, InkPainter ink) {
+    final pieces = InkPainter.committedPieces(s);
+    if (pieces.isEmpty) return const <Widget>[];
+    final paint = ink.paintForStroke(s);
+    return [
+      for (var i = 0; i < pieces.length; i++)
+        _InkPiece(
+          key: ValueKey<String>('${s.id}/$i'),
+          piece: pieces[i],
+          paint: paint,
+        ),
+    ];
+  }
+}
+
+/// One solved piece of ink, in a layer of its own, sized to the piece.
+class _InkPiece extends StatelessWidget {
+  const _InkPiece({super.key, required this.piece, required this.paint});
 
   final Path piece;
   final Paint paint;
@@ -539,15 +693,15 @@ class _WetPiece extends StatelessWidget {
       child: RepaintBoundary(
         child: CustomPaint(
           size: b.size,
-          painter: _WetPiecePainter(piece, paint, b.topLeft),
+          painter: _InkPiecePainter(piece, paint, b.topLeft),
         ),
       ),
     );
   }
 }
 
-class _WetPiecePainter extends CustomPainter {
-  const _WetPiecePainter(this.piece, this.ink, this.origin);
+class _InkPiecePainter extends CustomPainter {
+  const _InkPiecePainter(this.piece, this.ink, this.origin);
 
   final Path piece;
 
@@ -565,6 +719,6 @@ class _WetPiecePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _WetPiecePainter old) =>
+  bool shouldRepaint(covariant _InkPiecePainter old) =>
       !identical(old.piece, piece) || old.ink.color != ink.color;
 }

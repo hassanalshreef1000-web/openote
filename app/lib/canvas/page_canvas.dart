@@ -1127,6 +1127,18 @@ class _PageCanvasState extends State<PageCanvas> {
     (target.content[kStrokesKey] as List).add(w.toJson());
     _refitInkBounds(target);
     app.updateBlock(target);
+    // **Hand the solved pieces over to the stroke that was just committed.**
+    //
+    // Committing writes the stroke to the block and reads it back as a NEW
+    // [Stroke] object, so the wet cache - keyed by object identity - does not
+    // follow it. Without this the committed layer solves a 10,000-point stroke
+    // again from nothing at the exact moment the pen lifts, and the pause lands
+    // on the one gesture the person is waiting for. The points are the same
+    // points, so the pieces the pen solved are the pieces this stroke draws.
+    final committed = _strokesOf(target);
+    if (committed.length == 1) {
+      InkPainter.adoptWetPieces(committed.first, InkPainter.cacheFor(w));
+    }
     setState(() => _wet = null);
   }
 
@@ -2469,27 +2481,48 @@ class _PageCanvasState extends State<PageCanvas> {
                           top: 0,
                           child: IgnorePointer(
                             child: RepaintBoundary(
-                              child: CustomPaint(
-                                size: Size.zero,
-                                painter: InkPainter(visibleStrokes,
-                                    moving: movingStrokes,
-                                    movingOffset: app.dragOffset,
-                                    // Only a drag repaints this layer. The wet
-                                    // stroke lives one layer up, so a pen sample
-                                    // no longer re-draws every committed stroke
-                                    // on the page. See the layer below.
-                                    repaint: app.dragOffset,
-                                    // Theme default for "auto" strokes: dark
-                                    // ink on light pages, light ink on dark.
-                                    autoColor: context.surfaces.textStrong,
-                                    // …except where the page is not what is
-                                    // underneath. See [InkPainter.overDocument].
-                                    documentRects: app.documentRects,
-                                    overDocument: OnoteColors.inkOnDocument),
+                              child: CommittedInkLayer(
+                                strokes: visibleStrokes,
+                                // Theme default for "auto" strokes: dark ink on
+                                // light pages, light ink on dark.
+                                autoColor: context.surfaces.textStrong,
+                                // …except where the page is not what is
+                                // underneath. See [InkPainter.overDocument].
+                                documentRects: app.documentRects,
+                                overDocument: OnoteColors.inkOnDocument,
                               ),
                             ),
                           ),
                         ),
+                        // **Ink a drag is carrying, on a layer of its own.**
+                        //
+                        // Its coordinates are not rewritten per sample: it is
+                        // drawn shifted by the drag at paint time, so this layer
+                        // repaints from the drag's own notifier and nothing else
+                        // in the committed ink moves with it.
+                        if (movingStrokes.isNotEmpty)
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            child: IgnorePointer(
+                              child: RepaintBoundary(
+                                child: CustomPaint(
+                                  size: Size.zero,
+                                  painter: InkPainter(const <Stroke>[],
+                                      moving: movingStrokes,
+                                      movingOffset: app.dragOffset,
+                                      // Only a drag repaints this layer. The wet
+                                      // stroke lives one layer up, so a pen
+                                      // sample no longer re-draws every
+                                      // committed stroke on the page.
+                                      repaint: app.dragOffset,
+                                      autoColor: context.surfaces.textStrong,
+                                      documentRects: app.documentRects,
+                                      overDocument: OnoteColors.inkOnDocument),
+                                ),
+                              ),
+                            ),
+                          ),
                         // **What has settled, on a layer of its own.**
                         //
                         // The pieces of a long stroke were already solved once
