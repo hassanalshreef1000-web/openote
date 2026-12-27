@@ -162,7 +162,7 @@ class InkPainter extends CustomPainter {
     final paint = paintForStroke(s, shift: shift);
     if (!cache) {
       // **The live end only.** What has settled is drawn by its own layer
-      // ([WetSettledPainter]) and is not redrawn per sample; this layer pays
+      // ([WetSettledLayer]) and is not redrawn per sample; this layer pays
       // for the tail and nothing else, whatever the stroke's length.
       final tail = _wetTail(s, cacheFor(s));
       if (tail != null) canvas.drawPath(tail, paint);
@@ -406,6 +406,14 @@ class WetOutlineCache extends ChangeNotifier {
   /// [_wetTail]), and `addPath` keeps that overlap: the union is one shape.
   Path? settledPath;
 
+  /// **The settled ink as the pieces it was solved in.**
+  ///
+  /// Each bake solves one chunk and appends it here. Drawing from this list -
+  /// one small layer per piece - keeps a bake's raster cost at O(chunk) instead
+  /// of O(stroke). The union path above is still built because tests and the
+  /// tail's overlap rely on it, but nothing rasterises it any more.
+  final List<Path> pieces = [];
+
   /// How many leading points [settledPath] covers.
   int baked = 0;
 
@@ -421,6 +429,7 @@ class WetOutlineCache extends ChangeNotifier {
       // The object was reused for a shorter stroke (an undo, a new line on the
       // same buffer): nothing it holds can be trusted.
       settledPath = null;
+      pieces.clear();
       baked = 0;
       changed = true;
     }
@@ -431,6 +440,7 @@ class WetOutlineCache extends ChangeNotifier {
             s, baked < 2 ? 0 : baked - 2, baked + InkPainter._chunk);
         if (piece != null) {
           (settledPath ??= Path()).addPath(piece, Offset.zero);
+          pieces.add(piece);
           changed = true;
         }
         baked += InkPainter._chunk;
@@ -440,50 +450,121 @@ class WetOutlineCache extends ChangeNotifier {
   }
 }
 
-/// **The settled part of the stroke under the pen, on its own layer.**
+/// **The settled ink of the stroke under the pen, one small layer per piece.**
 ///
-/// The wet layer used to draw the whole stroke on every sample: the pieces
-/// were solved once, which was the first fix, but they were still DRAWN once
-/// per sample - sixty filled antialiased paths on a page-long scribble, every
-/// hundredth of a second, each one re-rasterised. That is the lag a dense
-/// full-page stroke produces, and it is why the fix is a layer rather than a
-/// faster solve.
+/// The wet layer used to draw the whole stroke on every sample, so the pieces
+/// were solved once and DRAWN once per sample - sixty filled antialiased paths
+/// on a page-long scribble, every hundredth of a second. Giving the settled ink
+/// its own repaint boundary fixed the per-sample drawing, but it left the whole
+/// stroke as ONE path in ONE layer, so every bake invalidated that layer and
+/// re-rasterised all of it. Measured, one continuous stroke: 5.5 ms at 500
+/// points, 19.6 at 2,000, 37.6 at 5,000 and 66.8 at 10,000 - redone every 32
+/// points while the pen moved. That is the hitch a single long stroke produces
+/// and hundreds of short ones do not, because each of those paths is tiny.
 ///
-/// With the settled ink behind its own repaint boundary, Flutter composites it
-/// from cache until the next piece bakes, and the per-sample cost is the live
-/// end alone.
-class WetSettledPainter extends CustomPainter {
-  WetSettledPainter({
+/// So each piece is its own layer, positioned at the piece's own bounds. A bake
+/// now rasterises the piece that just baked and nothing else: O(chunk) instead
+/// of O(stroke). The pieces are the same solved outlines, and their union is
+/// the same ink, so nothing about the drawing changes - which the pinned pixel
+/// residuals in `eraser_pixel_test.dart` and `eraser_curve_pixel_test.dart`
+/// check.
+class WetSettledLayer extends StatelessWidget {
+  const WetSettledLayer({
+    super.key,
     required this.stroke,
     required this.cache,
-    required Color autoColor,
-    required List<Rect> documentRects,
-    required Color? overDocument,
-  })  : _ink = InkPainter(const <Stroke>[],
-            autoColor: autoColor,
-            documentRects: documentRects,
-            overDocument: overDocument),
-        super(repaint: cache);
+    required this.autoColor,
+    required this.documentRects,
+    required this.overDocument,
+  });
 
   /// The stroke being drawn, or null when nothing is under the pen.
   final Stroke? stroke;
 
-  /// Its cache — the same object the wet layer bakes into.
+  /// Its cache - the same object the wet layer bakes into.
   final WetOutlineCache? cache;
 
-  /// Used only for the colour a stroke draws with, so this layer and the live
-  /// end cannot disagree about it.
-  final InkPainter _ink;
+  final Color autoColor;
+  final List<Rect> documentRects;
+  final Color? overDocument;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stroke;
+    final c = cache;
+    if (s == null || c == null || s.x.isEmpty) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: c,
+      builder: (_, __) {
+        // One paint for every piece: the colour a stroke draws with is decided
+        // once, so the pieces cannot disagree with the live end.
+        final paint = InkPainter(const <Stroke>[],
+                autoColor: autoColor,
+                documentRects: documentRects,
+                overDocument: overDocument)
+            .paintForStroke(s);
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (var i = 0; i < c.pieces.length; i++)
+              _WetPiece(
+                key: ValueKey<int>(i),
+                piece: c.pieces[i],
+                paint: paint,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One baked piece, in a layer of its own, sized to the piece.
+class _WetPiece extends StatelessWidget {
+  const _WetPiece({super.key, required this.piece, required this.paint});
+
+  final Path piece;
+  final Paint paint;
+
+  @override
+  Widget build(BuildContext context) {
+    // A pixel of slack: the outline's own edge is antialiased, and a layer
+    // clipped exactly to the path's bounds would shave that fringe off.
+    final b = piece.getBounds().inflate(1);
+    return Positioned(
+      left: b.left,
+      top: b.top,
+      width: b.width,
+      height: b.height,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: b.size,
+          painter: _WetPiecePainter(piece, paint, b.topLeft),
+        ),
+      ),
+    );
+  }
+}
+
+class _WetPiecePainter extends CustomPainter {
+  const _WetPiecePainter(this.piece, this.ink, this.origin);
+
+  final Path piece;
+
+  /// Named `ink` rather than `paint`: a field called `paint` cannot live beside
+  /// `CustomPainter.paint`, which is the method that draws this.
+  final Paint ink;
+  final Offset origin;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = stroke;
-    final path = cache?.settledPath;
-    if (s == null || path == null || s.x.isEmpty) return;
-    canvas.drawPath(path, _ink.paintForStroke(s));
+    canvas.save();
+    canvas.translate(-origin.dx, -origin.dy);
+    canvas.drawPath(piece, ink);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant WetSettledPainter old) =>
-      old.stroke != stroke || old.cache != cache;
+  bool shouldRepaint(covariant _WetPiecePainter old) =>
+      !identical(old.piece, piece) || old.ink.color != ink.color;
 }

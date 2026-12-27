@@ -71,9 +71,11 @@ void report(String what, int micros, {int solves = 0, int pieces = 0, int points
 /// the stroke and is re-rasterised every time a piece bakes - so this is the
 /// measurement that can see the cost of a stroke getting longer. `toImage` plus
 /// the byte readback forces the raster; recording alone would not.
-Future<int> rasterMicros(ui.Path path, Size size) async {
+Future<int> rasterMicros(ui.Path path, Size size,
+    {Offset origin = Offset.zero}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder, Offset.zero & size);
+  canvas.translate(-origin.dx, -origin.dy);
   canvas.drawPath(
       path,
       Paint()
@@ -107,6 +109,17 @@ void main() {
       await rasterMicros(settled, size);
       final us = await rasterMicros(settled, size);
       report('$n points, settled layer raster', us, points: n);
+      // **What a bake costs now.** The settled ink is drawn one layer per
+      // piece, so a bake rasterises the piece that just baked - this is that
+      // piece, not the whole path above. It is the number the change is for.
+      final pieces = cache.pieces;
+      if (pieces.isNotEmpty) {
+        final last = pieces.last;
+        final pb = last.getBounds().inflate(1);
+        final usPiece = await rasterMicros(last, pb.size, origin: pb.topLeft);
+        report('$n points, one baked piece raster', usPiece,
+            pieces: pieces.length);
+      }
       // And the same stroke as a committed layer: solve is cached by then, so
       // this is the paint plus the raster.
       InkPainter.outlineSolves = 0;
