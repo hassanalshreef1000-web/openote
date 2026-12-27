@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../model/models.dart';
 import 'ink_painter.dart';
 
@@ -232,7 +234,15 @@ class EraserService {
   /// stroke with no pressure channel has its pressure simulated from each
   /// point's distance, and a fragment would otherwise be re-simulated from its
   /// own first point.
+  /// How many strokes this process has solved before cutting them. The freeze
+  /// is the one cost the cut added (see [frozenGeometry]); `ink_page_cost_test`
+  /// counts it per erase sample and times it against the same sample with the
+  /// geometry already frozen.
+  @visibleForTesting
+  static int freezeCount = 0;
+
   static Stroke frozenGeometry(Stroke s) {
+    freezeCount++;
     final solved = InkPainter.solvedPoints(s);
     if (solved.isEmpty) return s;
     final widths = InkPainter.paintedPressures(s, solved);
