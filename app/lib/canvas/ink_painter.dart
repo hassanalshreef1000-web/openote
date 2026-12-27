@@ -102,6 +102,12 @@ class InkPainter extends CustomPainter {
   /// [Expando] also holds its keys weakly, so nothing needs evicting.
   static final Expando<Path> _outlines = Expando<Path>('inkOutline');
 
+  /// How many outlines this process has solved, for the cost measurement in
+  /// `ink_page_cost_test.dart`. A repaint of a cached stroke solves nothing, so
+  /// this counts exactly the work a frame (or an erase sample) added.
+  @visibleForTesting
+  static int outlineSolves = 0;
+
   @override
   void paint(Canvas canvas, Size size) {
     // **The instrumented build's two numbers.** One painter is one layer, and
@@ -235,6 +241,7 @@ class InkPainter extends CustomPainter {
 
   /// Solve the outline of points `[from, to)` into a fillable path.
   static Path? _outlineRange(Stroke s, int from, int to) {
+    outlineSolves++;
     final points = [
       for (var i = from; i < to; i++)
         PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
