@@ -183,7 +183,15 @@ class InkPainter extends CustomPainter {
   static StrokeOptions optionsFor(Stroke s) => StrokeOptions(
         size: s.size * (s.tool == 'highlighter' ? 3 : 1),
         thinning: s.tool == 'highlighter' ? 0.0 : 0.6,
-        smoothing: 0.5,
+        // **The outline pass decimates vertices** by a minimum distance of
+        // `(size * smoothing)^2`, keeping the running `pl`/`pr` from one point
+        // to the next - so a piece of a stroke decimates a different subset of
+        // them than the whole stroke did, and the polygon's edges shift along
+        // the whole piece. At zero the filter keeps every vertex, which depends
+        // on nothing but the points themselves, so a cut cannot change the
+        // decimation. Measured on a curved stroke, this is the bulk of the
+        // movement that survived the frozen centreline.
+        smoothing: s.streamlined ? 0.0 : 0.5,
         // A stroke the eraser has cut carries the positions this solver
         // produced ([Stroke.streamlined]); streamline 0 keeps them exactly
         // there. Solving a fragment with the usual 0.5 would pull every point
@@ -200,13 +208,18 @@ class InkPainter extends CustomPainter {
   /// The points [s] is drawn through, as the outline solver sees them: the
   /// same points, after `streamline` has interpolated each one toward the one
   /// before it.
-  static List<StrokePoint> solvedPoints(Stroke s) => getStrokePoints(
-        [
-          for (var i = 0; i < s.x.length; i++)
-            PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
-        ],
-        options: optionsFor(s),
-      );
+  static List<StrokePoint> solvedPoints(Stroke s) {
+    final points = [
+      for (var i = 0; i < s.x.length; i++)
+        PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
+    ];
+    // A stroke whose points are already the solved centreline is not solved
+    // again: its points ARE the answer, and running the guard over them a
+    // second time would drop the ones a previous cut already kept.
+    return s.streamlined
+        ? _solvedStrokePoints(points)
+        : getStrokePoints(points, options: optionsFor(s));
+  }
 
   /// **The width channel the outline pass will use, one pressure per solved
   /// point.**
@@ -239,6 +252,46 @@ class InkPainter extends CustomPainter {
     return out;
   }
 
+  /// **The StrokePoints the outline pass is handed for points that are already
+  /// the solved centreline.**
+  ///
+  /// `getStrokePoints` does two things a fragment must not have done to it
+  /// again: it interpolates every point toward the one before it (streamline,
+  /// zero here, so it is a no-op) and it DROPS points until the running length
+  /// reaches `size` - a guard that resets at a piece's first point, so every
+  /// interior point within `size` pixels of a cut was being dropped and a
+  /// curved survivor's start was straightened into a chord. This builds the
+  /// same StrokePoints without the guard: vector from the previous point,
+  /// running length accumulated, and the first point's vector taken from the
+  /// second, exactly as the package does for a first point.
+  static List<StrokePoint> _solvedStrokePoints(List<PointVector> pts) {
+    if (pts.isEmpty) return const [];
+    final out = <StrokePoint>[
+      StrokePoint(
+        point: pts.first,
+        updatePressure: null,
+        distance: 0,
+        vector: PointVector.zero,
+        runningLength: 0,
+      ),
+    ];
+    var running = 0.0;
+    for (var i = 1; i < pts.length; i++) {
+      final prev = out.last;
+      final d = pts[i].distanceTo(prev.point);
+      running += d;
+      out.add(StrokePoint(
+        point: pts[i],
+        updatePressure: null,
+        distance: d,
+        vector: pts[i].unitVectorTo(prev.point),
+        runningLength: running,
+      ));
+    }
+    out.first.vector = out.length > 1 ? out[1].vector : PointVector.zero;
+    return out;
+  }
+
   /// Solve the outline of points `[from, to)` into a fillable path.
   static Path? _outlineRange(Stroke s, int from, int to) {
     outlineSolves++;
@@ -246,7 +299,10 @@ class InkPainter extends CustomPainter {
       for (var i = from; i < to; i++)
         PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
     ];
-    final outline = getStroke(points, options: optionsFor(s));
+    final outline = s.streamlined
+        ? getStrokeOutlinePoints(_solvedStrokePoints(points),
+            options: optionsFor(s))
+        : getStroke(points, options: optionsFor(s));
     if (outline.isEmpty) return null;
     // Use dx/dy: getStroke's outline points are Offsets in some
     // perfect_freehand versions and PointVectors (an Offset subclass) in
