@@ -75,11 +75,21 @@ void main() {
         },
       );
 
-  InkPainter painterOf(WidgetTester tester) => tester
-      .widgetList<CustomPaint>(find.byType(CustomPaint))
-      .map((c) => c.painter)
-      .whereType<InkPainter>()
-      .first;
+  /// The committed ink layer, as the painter that decides its colour.
+  ///
+  /// It used to be a `CustomPaint` with an `InkPainter` in it, and this looked
+  /// for that. Committed ink is now drawn one layer per piece by
+  /// [CommittedInkLayer], so the question "what does this stroke draw as" is
+  /// answered by a painter built from the layer's own settings - the same
+  /// settings the pieces are drawn with, because the layer hands them to one.
+  InkPainter painterOf(WidgetTester tester) {
+    final layer =
+        tester.widget<CommittedInkLayer>(find.byType(CommittedInkLayer));
+    return InkPainter(layer.strokes,
+        autoColor: layer.autoColor,
+        documentRects: layer.documentRects,
+        overDocument: layer.overDocument);
+  }
 
   Future<void> drain(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());

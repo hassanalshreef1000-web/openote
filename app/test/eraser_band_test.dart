@@ -197,20 +197,17 @@ void main() {
     expect(after.where((p) => (p.dy - bandY).abs() > reach + 1.0), isNotEmpty,
         reason: 'the sweep took ink it should have left alone');
 
-    // **And the screen agrees with the document.** The committed layer is the
-    // InkPainter with no wet stroke; its strokes are what actually gets drawn.
-    // A cache that was not invalidated shows up here as a different stroke list
-    // from the one the block now holds.
-    final painters = t
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((w) => w.painter)
-        .whereType<InkPainter>()
-        .where((p) => p.wet == null)
-        .toList();
-    expect(painters, isNotEmpty, reason: 'no committed ink layer on the page');
+    // **And the screen agrees with the document.** The committed ink is drawn
+    // by [CommittedInkLayer], one layer per piece, from the strokes it is
+    // handed; a cache that was not invalidated shows up here as a different
+    // stroke list from the one the block now holds. (It used to be found as the
+    // `InkPainter` with no wet stroke; the layer holds the strokes itself now.)
+    final layers =
+        t.widgetList<CommittedInkLayer>(find.byType(CommittedInkLayer)).toList();
+    expect(layers, isNotEmpty, reason: 'no committed ink layer on the page');
     final drawnPoints = <Offset>[
-      for (final p in painters)
-        for (final s in p.strokes)
+      for (final layer in layers)
+        for (final s in layer.strokes)
           for (var i = 0; i < s.x.length && i < s.y.length; i++)
             Offset(s.x[i], s.y[i]),
     ];
