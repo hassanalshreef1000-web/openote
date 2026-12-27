@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
 import '../model/models.dart';
+import 'ink_painter.dart';
 
 /// **The eraser, in one place: hit test and slice, in page units.**
 ///
@@ -134,6 +135,16 @@ class EraserService {
           : [stroke];
     }
 
+    // **Cut what is drawn, not what was recorded** (see [frozenGeometry]).
+    // A stroke that has already been cut carries the solved positions, so it
+    // is cut as it stands; anything else is frozen first. The broad phase above
+    // stays on the recorded points, which can only be wider: `streamline` pulls
+    // every point toward the previous one, so the solved geometry never leaves
+    // the recorded one's box.
+    final src = stroke.streamlined ? stroke : frozenGeometry(stroke);
+    final m = src.x.length;
+    if (m < 2) return [stroke];
+
     bool isInside(Offset p) => _distToSegment(p, from, to) <= r;
 
     // Runs of surviving points, with the crossing points spliced in at the
@@ -144,15 +155,15 @@ class EraserService {
     var run = <_Pt>[];
 
     _Pt at(int i) => _Pt(
-          stroke.x[i],
-          stroke.y[i],
-          i < stroke.p.length ? stroke.p[i] : 0.5,
-          i < stroke.t.length ? stroke.t[i] : null,
+          src.x[i],
+          src.y[i],
+          i < src.p.length ? src.p[i] : 0.5,
+          i < src.t.length ? src.t[i] : null,
         );
 
-    if (!isInside(Offset(stroke.x[0], stroke.y[0]))) run.add(at(0));
+    if (!isInside(Offset(src.x[0], src.y[0]))) run.add(at(0));
 
-    for (var i = 0; i < n - 1; i++) {
+    for (var i = 0; i < m - 1; i++) {
       final p1 = at(i);
       final p2 = at(i + 1);
       final p1Inside = isInside(Offset(p1.x, p1.y));
@@ -196,8 +207,66 @@ class EraserService {
 
     return [
       for (final kept in runs)
-        if (kept.isNotEmpty) _strokeFrom(kept, stroke),
+        if (kept.isNotEmpty) _strokeFrom(kept, src),
     ];
+  }
+
+  /// **The centreline the painter actually draws, frozen into a stroke.**
+  ///
+  /// A cut may only remove ink, and it could not: the slice split the stroke's
+  /// own points and let the painter solve each fragment, and that solver is
+  /// history-dependent. `getStrokePoints` interpolates every point toward the
+  /// one before it (`streamline`), so the same points solved from a fragment's
+  /// first point land somewhere else entirely - the whole centreline of the
+  /// fragment moves, not just its ends. Measured with `eraser_pixel_test.dart`
+  /// on the build that shipped the cap standoff: a thin stroke's survivors lit
+  /// 57 pixels that were ink nowhere near the sweep (y 215-216 against a sweep
+  /// at y 150), a six-wide stroke 87, a block of four 292 - and a 36-wide
+  /// stroke none, because its own radius covers the same displacement. That is
+  /// the reported *"it is still pushed"*, and it is why counting ink could not
+  /// see it: the total only falls.
+  ///
+  /// So the cut is made on the positions the painter solved, and the fragments
+  /// carry them with [Stroke.streamlined] set, which is what stops the painter
+  /// solving them a second time. The width channel is frozen with them: a
+  /// stroke with no pressure channel has its pressure simulated from each
+  /// point's distance, and a fragment would otherwise be re-simulated from its
+  /// own first point.
+  static Stroke frozenGeometry(Stroke s) {
+    final solved = InkPainter.solvedPoints(s);
+    if (solved.isEmpty) return s;
+    final widths = InkPainter.paintedPressures(s, solved);
+    // `t` is per sample of the stroke's own points, and the solved points are a
+    // subsequence of them; each one takes the time of the nearest original
+    // point. Nothing reads `t` but the exporter, so an approximation here
+    // cannot move ink.
+    final times = <int>[];
+    final hasT = s.t.length >= s.x.length;
+    var j = 0;
+    for (final q in solved) {
+      while (j + 1 < s.x.length) {
+        final dx0 = q.point.x - s.x[j], dy0 = q.point.y - s.y[j];
+        final dx1 = q.point.x - s.x[j + 1], dy1 = q.point.y - s.y[j + 1];
+        if (dx1 * dx1 + dy1 * dy1 < dx0 * dx0 + dy0 * dy0) {
+          j++;
+        } else {
+          break;
+        }
+      }
+      if (hasT) times.add(s.t[j]);
+    }
+    return Stroke(
+      tool: s.tool,
+      colorHex: s.colorHex,
+      size: s.size,
+      opacity: s.opacity,
+      x: [for (final q in solved) q.point.x],
+      y: [for (final q in solved) q.point.y],
+      p: widths,
+      t: times,
+      strokeStart: s.strokeStart,
+      streamlined: true,
+    );
   }
 
   /// A circle's slice: the capsule with both ends at the same place.
@@ -287,6 +356,10 @@ class EraserService {
       p: hasP ? [for (final q in run) q.p] : const [],
       t: hasT ? [for (final q in run) q.t ?? 0] : const [],
       strokeStart: from.strokeStart,
+      // The fragment's points are the solved positions it was cut from, so the
+      // painter must not solve them again - that is the whole point of cutting
+      // the solved geometry.
+      streamlined: from.streamlined,
     );
   }
 
