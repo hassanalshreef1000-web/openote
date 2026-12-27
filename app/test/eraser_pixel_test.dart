@@ -17,6 +17,7 @@
 // with no pressure channel at all (the painter simulates pressure from
 // velocity, so a fragment's ends are re-derived), and a block of several
 // strokes where the eraser cuts more than one.
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
