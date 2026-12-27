@@ -64,8 +64,67 @@ void report(String what, int micros, {int solves = 0, int pieces = 0, int points
       '${points > 0 ? ' points=$points' : ''}');
 }
 
+/// Rasterise [path] for real and return the microseconds it took.
+///
+/// The bake numbers above measure solving and path building. A phone also has
+/// to RASTERISE what it built, and the settled layer is one path that grows with
+/// the stroke and is re-rasterised every time a piece bakes - so this is the
+/// measurement that can see the cost of a stroke getting longer. `toImage` plus
+/// the byte readback forces the raster; recording alone would not.
+Future<int> rasterMicros(ui.Path path, Size size) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder, Offset.zero & size);
+  canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFF000000)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true);
+  final picture = recorder.endRecording();
+  final sw = Stopwatch()..start();
+  final image = await picture.toImage(size.width.round(), size.height.round());
+  await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  sw.stop();
+  image.dispose();
+  picture.dispose();
+  return sw.elapsedMicroseconds;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('what the settled layer costs to rasterise as the stroke grows', () async {
+    for (final n in [500, 2000, 5000, 10000]) {
+      final live = longStroke(n);
+      final cache = InkPainter.cacheFor(live);
+      final paths = InkPainter.debugWetPaths(live, cache);
+      final settled = paths.isEmpty ? null : paths.first;
+      if (settled == null) continue;
+      final width = 40.0 + n * 0.9 + 200;
+      final size = Size(width, 800);
+      // Twice: the first raster warms the path's own caches, the second is the
+      // one a repaint pays.
+      await rasterMicros(settled, size);
+      final us = await rasterMicros(settled, size);
+      report('$n points, settled layer raster', us, points: n);
+      // And the same stroke as a committed layer: solve is cached by then, so
+      // this is the paint plus the raster.
+      InkPainter.outlineSolves = 0;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder, Offset.zero & size);
+      final sw = Stopwatch()..start();
+      InkPainter([live], autoColor: const Color(0xFF000000)).paint(canvas, size);
+      final picture = recorder.endRecording();
+      final image =
+          await picture.toImage(size.width.round(), size.height.round());
+      await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      sw.stop();
+      image.dispose();
+      picture.dispose();
+      report('$n points, committed layer frame', sw.elapsedMicroseconds,
+          solves: InkPainter.outlineSolves);
+    }
+  });
 
   test('one long stroke: solve, live drawing, cuts, and an unchanged frame', () {
     for (final n in [500, 2000, 5000, 10000]) {
