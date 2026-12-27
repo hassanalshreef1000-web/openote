@@ -196,15 +196,25 @@ void main() {
     await sweep(t);
 
     final survivors = strokesOnPage();
-    final pointsBefore = strokes.fold<int>(0, (n, s) => n + s.x.length);
-    final pointsAfter = survivors.fold<int>(0, (n, s) => n + s.x.length);
-    expect(pointsAfter, lessThan(pointsBefore),
-        reason: 'the sweep took nothing for the $what case');
 
     late Uint8List after;
     await t.runAsync(() async {
       after = await render(survivors);
     });
+    // The precondition is that ink went away. Counting points cannot say that:
+    // a cut inserts a splice point at every crossing, so a fragment list holds
+    // MORE points than the stroke it came from however much ink it lost. The
+    // painted area is the honest measure of "something was erased".
+    int litCount(Uint8List px) {
+      var n = 0;
+      for (var i = 3; i < px.length; i += 4) {
+        if (px[i] > 8) n++;
+      }
+      return n;
+    }
+
+    expect(litCount(after), lessThan(litCount(before)),
+        reason: 'the sweep took no ink for the $what case');
     final diff = newPixels(before, after);
     expect(diff.count, 0,
         reason: '$what: the cut lit ${diff.count} pixel(s) that were not ink '
