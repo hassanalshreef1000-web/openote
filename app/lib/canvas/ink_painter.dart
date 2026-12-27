@@ -547,21 +547,24 @@ class _WetPiece extends StatelessWidget {
 }
 
 class _WetPiecePainter extends CustomPainter {
-  const _WetPiecePainter(this.piece, this.paint, this.origin);
+  const _WetPiecePainter(this.piece, this.ink, this.origin);
 
   final Path piece;
-  final Paint paint;
+
+  /// Named `ink` rather than `paint`: a field called `paint` cannot live beside
+  /// `CustomPainter.paint`, which is the method that draws this.
+  final Paint ink;
   final Offset origin;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.translate(-origin.dx, -origin.dy);
-    canvas.drawPath(piece, paint);
+    canvas.drawPath(piece, ink);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _WetPiecePainter old) =>
-      !identical(old.piece, piece) || old.paint.color != paint.color;
+      !identical(old.piece, piece) || old.ink.color != ink.color;
 }
