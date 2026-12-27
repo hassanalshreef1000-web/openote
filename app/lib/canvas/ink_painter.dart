@@ -649,11 +649,21 @@ class CommittedInkLayer extends StatelessWidget {
         autoColor: autoColor,
         documentRects: documentRects,
         overDocument: overDocument);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        for (final s in strokes) ..._piecesOf(s, ink),
-      ],
+    // **Zero by zero, because this layer is positioned and not sized.** The page
+    // gives it `Positioned(left: 0, top: 0)`, which hands a child unbounded
+    // constraints - and a `Stack` whose children are all positioned has no size
+    // of its own to fall back on and asserts. The pieces carry their own bounds
+    // and paint outside these zero pixels (`Clip.none`), exactly as the one path
+    // this layer replaced painted a whole page from a zero-sized painter.
+    return SizedBox(
+      width: 0,
+      height: 0,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (final s in strokes) ..._piecesOf(s, ink),
+        ],
+      ),
     );
   }
 
