@@ -182,7 +182,14 @@ void main() {
     List<Stroke> strokes,
   ) async {
     await openPage(t, strokes);
-    final before = await render(strokesOnPage());
+    // **Real async, not the test's fake clock.** `toImage` completes on the
+    // engine's own queue, and inside a widget test's fake async it never does:
+    // the test hangs instead of failing. `runAsync` is what lets the engine
+    // answer.
+    late Uint8List before;
+    await t.runAsync(() async {
+      before = await render(strokesOnPage());
+    });
     expect(before.any((b) => b > 8), isTrue,
         reason: 'the ink has to paint something before this means anything');
 
@@ -194,7 +201,10 @@ void main() {
     expect(pointsAfter, lessThan(pointsBefore),
         reason: 'the sweep took nothing for the $what case');
 
-    final after = await render(survivors);
+    late Uint8List after;
+    await t.runAsync(() async {
+      after = await render(survivors);
+    });
     final diff = newPixels(before, after);
     expect(diff.count, 0,
         reason: '$what: the cut lit ${diff.count} pixel(s) that were not ink '
