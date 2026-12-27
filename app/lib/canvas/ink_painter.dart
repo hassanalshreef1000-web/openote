@@ -194,18 +194,13 @@ class InkPainter extends CustomPainter {
   /// The points [s] is drawn through, as the outline solver sees them: the
   /// same points, after `streamline` has interpolated each one toward the one
   /// before it.
-  static List<StrokePoint> solvedPoints(Stroke s) {
-    // `getStrokePoints` is declared as a bare `List` in the package, so the
-    // elements are cast here rather than assigned straight into a typed list.
-    final raw = getStrokePoints(
-      [
-        for (var i = 0; i < s.x.length; i++)
-          PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
-      ],
-      options: optionsFor(s),
-    );
-    return [for (final q in raw) q as StrokePoint];
-  }
+  static List<StrokePoint> solvedPoints(Stroke s) => getStrokePoints(
+        [
+          for (var i = 0; i < s.x.length; i++)
+            PointVector(s.x[i], s.y[i], _pressureAt(s, i)),
+        ],
+        options: optionsFor(s),
+      );
 
   /// **The width channel the outline pass will use, one pressure per solved
   /// point.**

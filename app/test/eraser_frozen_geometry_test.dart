@@ -12,8 +12,6 @@
 // These tests pin the three things that could quietly undo it: a fragment that
 // forgets the flag, a fragment whose points are not on the centreline it was
 // cut from, and a flag that does not survive being saved.
-import 'dart:ui';
-
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/canvas/eraser_service.dart';

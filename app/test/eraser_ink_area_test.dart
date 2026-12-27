@@ -96,7 +96,13 @@ void main() {
   }
 
   test('a cut through a thick stroke leaves no ink inside the band', () async {
-    const radius = 40.0;
+    // **A 12-wide eraser, not a 40-wide one.** This zigzag's own centreline is
+    // solved with `streamline` 0.5, which collapses a 40-wide stroke's
+    // 260-tall zigzag into a band about 180 tall - so a 40-wide eraser's reach
+    // (radius + two half widths = 80 either side) covers the whole stroke and
+    // leaves nothing to measure. The promise below is about the CAP, and it
+    // needs a cut that leaves ink on both sides to say anything at all.
+    const radius = 12.0;
     const strokeSize = 40.0;
     final whole = zigzag(withPressure: true, size: strokeSize);
     final bandHalfWidth = radius + EraserService.halfWidth(whole) - 1.0;
@@ -108,7 +114,7 @@ void main() {
 
     final lit = await litInsideBand(fragments, bandHalfWidth);
     expect(lit, 0,
-        reason: 'a 40-wide stroke cut by a 40-wide eraser paints $lit '
+        reason: 'a 40-wide stroke cut by a 12-wide eraser paints $lit '
             'pixel(s) inside the band. On a stroke this thick the cap is '
             'twenty page units, which is the whole reason his erasing looked '
             'like it was pushing the lines rather than taking them');

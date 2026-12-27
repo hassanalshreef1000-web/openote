@@ -89,7 +89,19 @@ void main() {
       for (final f in out) {
         expect(f.x.length, greaterThan(1));
         expect(f.t, isEmpty, reason: 'no timing to carry');
-        expect(f.p, isEmpty, reason: 'no pressure to carry');
+        // **The widths ARE carried now, and that is the fix, not a slip.**
+        // A stroke with no pressure channel has its width SIMULATED from each
+        // point's distance and the previous point's simulated pressure, so a
+        // fragment left empty would be re-simulated from its own first point
+        // and the ink it survived with would change width under the eraser.
+        // The eraser freezes the pressures the stroke was painted with, and
+        // the fragment keeps them (see `eraser_pixel_test.dart`, which caught
+        // 87 pixels of new ink on exactly this case).
+        expect(f.p.length, f.x.length,
+            reason: 'the widths the stroke was drawn with have to travel');
+        expect(f.streamlined, isTrue,
+            reason: 'the fragment is the solved centreline; the painter must '
+                'not solve it again');
       }
       // And the same for the whole-stroke eraser's hit test.
       expect(EraserService.hitTestStroke(s, const Offset(100, 50), 12), isTrue);

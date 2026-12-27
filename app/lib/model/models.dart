@@ -492,7 +492,7 @@ class Stroke {
     List<double>? ty,
     List<int>? t,
     int? strokeStart,
-    bool streamlined = false,
+    this.streamlined = false,
   })  : id = id ?? newId(),
         x = x ?? [],
         y = y ?? [],
@@ -500,8 +500,7 @@ class Stroke {
         tx = tx ?? [],
         ty = ty ?? [],
         t = t ?? [],
-        strokeStart = strokeStart ?? nowMs(),
-        streamlined = streamlined;
+        strokeStart = strokeStart ?? nowMs();
 
   final String id;
   final String tool; // pen | highlighter
