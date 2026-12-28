@@ -91,9 +91,8 @@ jobs:
       # centre line - plausible at a glance and useless. Run before the build, so a
       # broken transform cannot produce an APK.
       - name: Test the pen-input transform
-        run: |
-          cd app/android
-          ./gradlew testDebugUnitTest --console=plain
+        run: ./gradlew testDebugUnitTest --console=plain
+        working-directory: app/android
 
       - name: Build the APK (debug, arm64)
         # Verbose on purpose while this job is new: the whole Gradle invocation
