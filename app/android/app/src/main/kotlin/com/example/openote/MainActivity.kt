@@ -31,6 +31,27 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // **Which way the display is turned.**
+        //
+        // One caller: the canvas, for an external pen tablet whose coordinates
+        // Android did not turn. Before Android 14 an absolute digitizer's points
+        // arrive in the panel's own axes whatever the display is doing, and
+        // compensating means turning them by 90 degrees - and the two landscape
+        // orientations need opposite turns. Flutter reports landscape, never
+        // which way, so the answer comes from here. A build whose native side
+        // does not answer (every other platform) reports nothing and the canvas
+        // leaves its coordinates alone.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "openote/display")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "rotation" -> {
+                        @Suppress("DEPRECATION")
+                        val display = windowManager.defaultDisplay
+                        result.success(display.rotation)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
