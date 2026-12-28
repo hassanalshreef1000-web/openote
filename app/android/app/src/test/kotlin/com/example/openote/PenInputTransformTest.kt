@@ -41,15 +41,17 @@ class PenInputTransformTest {
     @Test
     fun `a range in the device's own units falls back to the measured reach`() {
         // What his tablet actually reports: tens of thousands, which says nothing
-        // about pixels. Two thirds is the measurement, and it is the answer.
+        // about pixels. His panel is 1200 by 2000, so in landscape the mapper
+        // scales the pen into 1200 of the window's 2000: 0.6, and that is the
+        // answer.
         assertEquals(
-            2f / 3f,
+            0.6f,
             PenInputTransform.reachFraction(deviceUnits, naturalWidth, windowWidth),
             0.0001f,
         )
         // No device to ask at all: the same answer.
         assertEquals(
-            2f / 3f,
+            0.6f,
             PenInputTransform.reachFraction(null, naturalWidth, windowWidth),
             0.0001f,
         )
@@ -128,12 +130,13 @@ class PenInputTransformTest {
 
     @Test
     fun `the scale is the inverse of the reach, and nothing else`() {
-        // One number for the report and for anybody re-measuring: two thirds of a
-        // 2000-wide window means x is multiplied by 1.5.
+        // One number for the report and for anybody re-measuring: 0.6 of a
+        // 2000-wide window means x is multiplied by 1.6667, and the pen's reach
+        // ends at 1200 - the panel's own portrait width.
         val reach = PenInputTransform.reachFraction(deviceUnits, naturalWidth, windowWidth)
-        assertEquals(1.5f, 1f / reach, 0.001f)
-        assertEquals(1333.33f, reach * windowWidth, 0.01f)
+        assertEquals(1.6667f, 1f / reach, 0.001f)
+        assertEquals(1200f, reach * windowWidth, 0.01f)
         // And the scale is applied to x alone: the function has no y to move.
-        assertEquals(200f, PenInputTransform.stretchX(133.33f, windowWidth, reach), 0.5f)
+        assertEquals(200f, PenInputTransform.stretchX(120f, windowWidth, reach), 0.5f)
     }
 }

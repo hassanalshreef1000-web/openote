@@ -43,17 +43,21 @@ object PenInputTransform {
      * **How much of the window's width the pen reaches, when the display cannot
      * say.**
      *
-     * Measured on his tablet: drawing rightwards in another app, the ink stopped
-     * at roughly two thirds of the width. It is a constant only because the
-     * number cannot be read out of the device - an external digitizer reports its
-     * own axes, not the rectangle the platform laid them over.
+     * 0.6, and it is arithmetic rather than a guess. His panel is 1200 by 2000 in
+     * its own portrait orientation, so in landscape the window is 2000 wide while
+     * the mapper scales the pen's whole x travel into the panel's PORTRAIT width:
+     * 1200 / 2000 = 0.6 exactly. Drawing rightwards in another app stops the ink
+     * at that same point - he called it about two thirds, and measuring the
+     * photograph of it gives 0.59.
      *
-     * It is the one guessed number here, so it says what being wrong looks like:
-     * if the ink lands LEFT of the pen towards the right edge, this is too small;
-     * if it lands RIGHT of it, too large. Then it is re-measured, or replaced by
-     * a calibration the person runs once.
+     * It stays a constant only for the case where the device's own report cannot
+     * settle it, which is when it reports its range in its own units rather than
+     * in the display's pixels. And it says what being wrong looks like: if the
+     * ink lands LEFT of the pen towards the right edge this is too small, and if
+     * it lands RIGHT of it, too large - and then it is re-measured, or replaced
+     * by a calibration the person runs once.
      */
-    const val MEASURED_REACH = 2f / 3f
+    const val MEASURED_REACH = 0.6f
 
     /**
      * Landscape, and only landscape.
