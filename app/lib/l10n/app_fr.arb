@@ -346,6 +346,8 @@
   "settingsHoldToEraseHint": "Il efface jusqu’à ce que vous leviez le stylet.",
   "settingsPenTest": "Test du stylet et du tactile",
   "settingsPenTestHint": "Ce que votre stylet et ses boutons signalent.",
+  "settingsPenStretch": "La tablette atteint toute la largeur",
+  "settingsPenStretchHint": "Étire le stylet sur tout l'écran pour que la page puisse le remplir. Désactivé remet le stylet exactement là où le système le place.",
   "settingsShortcuts": "Raccourcis clavier",
   "settingsShortcutsHint": "Ctrl+/",
   "settingsReportProblem": "Signaler un problème ou proposer une idée",

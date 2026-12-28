@@ -346,6 +346,8 @@
   "settingsHoldToEraseHint": "Apaga até você levantar a caneta.",
   "settingsPenTest": "Teste de caneta e toque",
   "settingsPenTestHint": "O que a caneta e seus botões informam.",
+  "settingsPenStretch": "A prancheta alcança toda a largura",
+  "settingsPenStretchHint": "Estica a caneta por todo o ecrã para que a página o possa encher. Desligado devolve a caneta exatamente onde o sistema a coloca.",
   "settingsShortcuts": "Atalhos de teclado",
   "settingsShortcutsHint": "Ctrl+/",
   "settingsReportProblem": "Comunicar um problema ou sugerir uma ideia",

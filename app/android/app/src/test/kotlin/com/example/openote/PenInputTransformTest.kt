@@ -1,113 +1,120 @@
 package com.example.openote
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * The arithmetic that decides where an external pen tablet's point lands.
  *
- * These are the cases that go wrong quietly: a turn applied the wrong way puts the
- * ink mirrored about the screen's centre line, which looks plausible everywhere
- * except the middle; and a device whose range the platform clamped, if it is not
- * stretched, leaves a dead strip at the edge that no amount of turning fixes.
+ * These are the cases that go wrong quietly. Portrait must be the identity, or
+ * the orientation he studies in changes with a build he asked for landscape only.
+ * y must not move, or the ink comes off the pen vertically while x is being
+ * fixed. And the scale has to be the one the display's own shape implies, not a
+ * number typed in: a scale that is too big puts the ink to the right of the pen,
+ * which is exactly the build he rejected.
  */
 class PenInputTransformTest {
 
-    // A 7-inch tablet in landscape: the panel is 800x1280 in portrait, so the
-    // window is 1280x800 and the frame the coordinates arrive in is 800x1280.
-    private val windowWidth = 1280f
-    private val windowHeight = 800f
-    private val spanX = 800f
-    private val spanY = 1280f
-
-    private fun assertPoint(what: String, got: FloatArray, x: Float, y: Float) {
-        assertEquals("$what x", x, got[0], 0.001f)
-        assertEquals("$what y", y, got[1], 0.001f)
-    }
+    // His tablet: a 2000x1200 panel, so in landscape the window is 2000 wide and
+    // the rectangle an unassociated digitizer is laid over is 1200 wide.
+    private val windowWidth = 2000f
+    private val naturalWidth = 1200f
 
     @Test
-    fun `portrait is the identity`() {
+    fun `portrait is not touched`() {
         // The orientation he studies in. Nothing may move there, whatever the
-        // span or the window says.
-        for (rotation in intArrayOf(0, 2)) {
-            assertPoint(
-                "rotation $rotation",
-                PenInputTransform.apply(rotation, 123f, 456f, spanX, spanY, 800f, 1280f),
-                123f, 456f,
-            )
-        }
+        // display says.
+        assertFalse(PenInputTransform.landscape(0))
+        assertFalse(PenInputTransform.landscape(2))
     }
 
     @Test
-    fun `the two landscape orientations turn opposite ways`() {
-        // ROTATION_90 is the graphics turned clockwise, so the panel's top-left
-        // corner is the window's top-right.
-        assertPoint(
-            "rotation 1 top-left",
-            PenInputTransform.apply(1, 0f, 0f, spanX, spanY, windowWidth, windowHeight),
-            windowWidth, 0f,
-        )
-        // ROTATION_270 is counter-clockwise: the panel's top-left is the window's
-        // bottom-left.
-        assertPoint(
-            "rotation 3 top-left",
-            PenInputTransform.apply(3, 0f, 0f, spanX, spanY, windowWidth, windowHeight),
-            0f, windowHeight,
-        )
-        // The opposite corner, to catch a turn that is right at one corner and
-        // mirrored everywhere else.
-        assertPoint(
-            "rotation 1 bottom-right",
-            PenInputTransform.apply(1, spanX, spanY, spanX, spanY, windowWidth, windowHeight),
-            0f, windowHeight,
-        )
+    fun `both landscape orientations are covered`() {
+        assertTrue(PenInputTransform.landscape(1))
+        assertTrue(PenInputTransform.landscape(3))
     }
 
     @Test
-    fun `the whole panel reaches the whole window`() {
-        // The right edge is the reported fault: the pen never got there. Every
-        // corner of the panel must land on a corner of the window.
-        var maxX = 0f
-        var maxY = 0f
-        for (px in floatArrayOf(0f, spanX)) {
-            for (py in floatArrayOf(0f, spanY)) {
-                val q = PenInputTransform.apply(1, px, py, spanX, spanY, windowWidth, windowHeight)
-                if (q[0] > maxX) maxX = q[0]
-                if (q[1] > maxY) maxY = q[1]
-            }
-        }
-        assertEquals("reach in x", windowWidth, maxX, 0.001f)
-        assertEquals("reach in y", windowHeight, maxY, 0.001f)
+    fun `the reach comes from the display, not from a typed-in number`() {
+        // Two thirds is what he measured, and the panel's own shape says the
+        // same thing to within a measurement's accuracy. The computed answer
+        // wins, because it is right for any tablet rather than for his.
+        assertEquals(0.6f, PenInputTransform.reachFraction(naturalWidth, windowWidth), 0.0001f)
+        // A wider window, a narrower panel: the fraction follows the display.
+        assertEquals(0.5f, PenInputTransform.reachFraction(1000f, 2000f), 0.0001f)
     }
 
     @Test
-    fun `a clamped range still stretches to the full width`() {
-        // The device reports only 0..480 of its 800-wide axis, so the pen cannot
-        // reach the panel's own edge. Normalising by the span it does report has
-        // to stretch what it reaches across the whole window instead of leaving a
-        // dead strip.
-        val clampedY = 480f
-        assertPoint(
-            "clamped y at its minimum",
-            PenInputTransform.apply(1, 0f, 0f, spanX, clampedY, windowWidth, windowHeight),
-            windowWidth, 0f,
+    fun `with nothing to compute it falls back to the measured two thirds`() {
+        assertEquals(
+            2f / 3f,
+            PenInputTransform.reachFraction(null, windowWidth),
+            0.0001f,
         )
-        assertPoint(
-            "clamped y at its maximum",
-            PenInputTransform.apply(1, 0f, clampedY, spanX, clampedY, windowWidth, windowHeight),
-            0f, 0f,
-        )
-        val clampedX = 480f
-        assertPoint(
-            "clamped x at its maximum",
-            PenInputTransform.apply(1, clampedX, 0f, clampedX, spanY, windowWidth, windowHeight),
-            windowWidth, windowHeight,
+        assertEquals(
+            2f / 3f,
+            PenInputTransform.reachFraction(0f, windowWidth),
+            0.0001f,
         )
     }
 
     @Test
-    fun `a point outside the window proves the coordinates were not turned`() {
-        assertEquals(true, PenInputTransform.provesUnturned(100f, 1200f, windowWidth, windowHeight))
-        assertEquals(false, PenInputTransform.provesUnturned(100f, 300f, windowWidth, windowHeight))
+    fun `a display that already fills the window leaves the point alone`() {
+        // No gap to close: stretching here would move the ink off the pen.
+        assertEquals(1f, PenInputTransform.reachFraction(windowWidth, windowWidth), 0.0001f)
+        assertEquals(1f, PenInputTransform.reachFraction(1900f, windowWidth), 0.0001f)
+        // A window that is not what this code believes it is - split screen, a
+        // desktop-mode window - is left alone rather than guessed at.
+        assertEquals(1f, PenInputTransform.reachFraction(400f, windowWidth), 0.0001f)
+    }
+
+    @Test
+    fun `the pen's own reach becomes the whole width`() {
+        val reach = PenInputTransform.reachFraction(naturalWidth, windowWidth)
+        // The left edge stays at the left edge, and the rightmost point the pen
+        // can produce lands on the window's right edge. That is the whole fix:
+        // the right of the page stops being unreachable.
+        assertEquals(0f, PenInputTransform.stretchX(0f, windowWidth, reach), 0.001f)
+        assertEquals(
+            windowWidth,
+            PenInputTransform.stretchX(naturalWidth, windowWidth, reach),
+            0.001f,
+        )
+        // Halfway along the pen's travel is halfway across the screen.
+        assertEquals(
+            windowWidth / 2f,
+            PenInputTransform.stretchX(naturalWidth / 2f, windowWidth, reach),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun `a point beyond the reach stops at the edge instead of leaving the window`() {
+        // The platform can deliver a sample past the reach - the pen's own edge
+        // is not exactly where the report says. Such a point must land on the
+        // edge, never outside the window, where the framework would drop it and
+        // the stroke would end early.
+        val reach = PenInputTransform.reachFraction(naturalWidth, windowWidth)
+        assertEquals(windowWidth, PenInputTransform.stretchX(1500f, windowWidth, reach), 0.001f)
+        assertEquals(0f, PenInputTransform.stretchX(-10f, windowWidth, reach), 0.001f)
+    }
+
+    @Test
+    fun `no reach and no window are the identity`() {
+        assertEquals(123f, PenInputTransform.stretchX(123f, windowWidth, 0f), 0.001f)
+        assertEquals(123f, PenInputTransform.stretchX(123f, windowWidth, 1f), 0.001f)
+        assertEquals(123f, PenInputTransform.stretchX(123f, 0f, 0.6f), 0.001f)
+    }
+
+    @Test
+    fun `the scale is the inverse of the reach, and nothing else`() {
+        // One number for the report and for anybody re-measuring: his tablet
+        // needs x multiplied by 1.667 to fill a 2000-wide window from a 1200-wide
+        // rectangle.
+        val reach = PenInputTransform.reachFraction(naturalWidth, windowWidth)
+        assertEquals(1.6667f, 1f / reach, 0.001f)
+        assertEquals(1200f * 1.6667f, PenInputTransform.stretchX(1200f, windowWidth, reach), 0.01f)
     }
 }

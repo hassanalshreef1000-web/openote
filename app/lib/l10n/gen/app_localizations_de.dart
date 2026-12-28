@@ -1315,6 +1315,12 @@ class LDe extends L {
   String get settingsPenTestHint => 'Was dein Stift und seine Tasten melden.';
 
   @override
+  String get settingsPenStretch => 'Stifttablett erreicht die volle Breite';
+
+  @override
+  String get settingsPenStretchHint => 'Dehnt den Stift über den ganzen Bildschirm, damit die Seite ihn füllen kann. Aus setzt den Stift genau dorthin zurück, wo das System ihn meldet.';
+
+  @override
   String get settingsShortcuts => 'Tastenkürzel';
 
   @override

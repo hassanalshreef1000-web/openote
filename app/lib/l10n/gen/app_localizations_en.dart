@@ -1304,6 +1304,12 @@ class LEn extends L {
   String get settingsPenTestHint => 'What your pen and its buttons report.';
 
   @override
+  String get settingsPenStretch => 'Pen tablet reaches the full width';
+
+  @override
+  String get settingsPenStretchHint => 'Stretches the pen across the whole screen so the page can fill it. Off puts the pen back exactly where the system reports it.';
+
+  @override
   String get settingsShortcuts => 'Keyboard shortcuts';
 
   @override

@@ -32,39 +32,53 @@ class MainActivity : FlutterActivity() {
     private var pendingSave: MethodChannel.Result? = null
     private var pendingSaveBytes: ByteArray? = null
 
-    // **Pen points turned before anything else sees them.**
+    // **The pen tablet's x, stretched before anything else sees it.**
     //
-    // See [PenInputTransform] for why this has to happen here rather than in the
-    // canvas: a point outside the window is dropped by the framework before app
-    // code runs, so correcting what the canvas receives can only move the dead
-    // region, not remove it. This runs before dispatch, so a pen-down anywhere on
-    // the panel arrives as an ordinary in-window event.
+    // See [PenInputTransform] for why this happens here rather than in the
+    // canvas: the ink, the hover ring and every gesture read the same point
+    // because nothing downstream is given the chance to work out a different
+    // one. An earlier build did the same thing in this place and still put the
+    // ring and the ink in different places, because it read its scale per event
+    // source; this one reads it per device and per window.
     //
-    // Portrait is left alone entirely - the transform only runs in landscape, so
-    // the orientation he studies in cannot be affected by any of this.
+    // Portrait is left alone entirely, so the orientation he studies in cannot
+    // be affected by any of this.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        val turned = penEvent(ev) ?: return super.dispatchTouchEvent(ev)
+        val stretched = penEvent(ev) ?: return super.dispatchTouchEvent(ev)
         try {
-            return super.dispatchTouchEvent(turned)
+            return super.dispatchTouchEvent(stretched)
         } finally {
-            turned.recycle()
+            stretched.recycle()
         }
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        val turned = penEvent(ev) ?: return super.dispatchGenericMotionEvent(ev)
+        val stretched = penEvent(ev) ?: return super.dispatchGenericMotionEvent(ev)
         try {
-            return super.dispatchGenericMotionEvent(turned)
+            return super.dispatchGenericMotionEvent(stretched)
         } finally {
-            turned.recycle()
+            stretched.recycle()
         }
     }
 
-    /** A turned copy of [ev], or null when this event needs no turning. */
+    /**
+     * The stretch, on or off.
+     *
+     * Seeded from the build ([PenInputTransform.ENABLED_AT_BUILD]) and moved by
+     * the setting in Settings ▸ Pen and touch, which is the thing that makes a
+     * wrong scale undoable without waiting for another build.
+     */
+    private var penStretch = PenInputTransform.ENABLED_AT_BUILD
+
+    /** Whether this window's pointer icon has been taken away already. */
+    private var pointerIconHidden = false
+
+    /** A copy of [ev] with its x stretched, or null when this event needs nothing. */
     private fun penEvent(ev: MotionEvent): MotionEvent? {
+        if (!penStretch) return null
         if (ev.pointerCount != 1) return null
-        // Pen and pen-like only. A finger is rotated by the platform already, and
-        // turning it would break pinch and pan.
+        // Pen and pen-like only. A finger's point is already where it should be,
+        // and stretching it would break pinch, pan and tap.
         val tool = ev.getToolType(0)
         val penTool = tool == MotionEvent.TOOL_TYPE_STYLUS ||
             tool == MotionEvent.TOOL_TYPE_ERASER
@@ -75,7 +89,23 @@ class MainActivity : FlutterActivity() {
 
         @Suppress("DEPRECATION")
         val rotation = windowManager.defaultDisplay.rotation
-        if (!PenInputTransform.turnNeeded(rotation)) return null
+        if (!PenInputTransform.landscape(rotation)) return null
+
+        // **An external tablet only.** The built-in S Pen reaches the whole panel
+        // already, and stretching it would take its ink off the pen. Before API
+        // 29 the platform cannot say whether a device is external, and guessing
+        // from the coordinates is what put the ink beside the pen last time, so
+        // there it is left alone.
+        val device = ev.device ?: return null
+        val external = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && device.isExternal
+        if (!external) return null
+        // **And an ABSOLUTE device only.** A mouse plugged into the same tablet
+        // is external too, and stretching its pointer would put the arrow
+        // somewhere other than where the pointer is - the same fault, for a
+        // device that has a system cursor to disagree with. A digitizer reports
+        // a range for its axes; a mouse reports relative movement.
+        val axisX = device.getMotionRange(MotionEvent.AXIS_X)
+        if (axisX == null || axisX.max - axisX.min <= 1f) return null
 
         // The window the events are in. The decor view's size is the window's,
         // and it is what the coordinates are measured against.
@@ -85,56 +115,96 @@ class MainActivity : FlutterActivity() {
         // Landscape only, and only when the view has a size.
         if (w <= 0f || h <= 0f || w <= h) return null
 
+        val reach = PenInputTransform.reachFraction(naturalWidthPx(), w)
         val x = ev.getX(0)
-        val y = ev.getY(0)
-        // Belt and braces: a device the platform marks external is turned, and one
-        // it cannot describe (before API 29) is turned when its coordinates prove
-        // they were not - a turned point cannot fall outside the window.
-        val external = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            ev.device?.isExternal == true
-        if (!external && !PenInputTransform.provesUnturned(x, y, w, h)) return null
+        val outX = PenInputTransform.stretchX(x, w, reach)
+        if (outX == x) return null
+        hidePointerIcon(view)
 
-        val span = spans(ev, h, w)
-        val out = PenInputTransform.apply(rotation, x, y, span[0], span[1], w, h)
-        if (out[0] == x && out[1] == y) return null
-
+        // **y is copied, not computed.** It arrives where it should be; the
+        // stroke's height on the page must not change with the width's.
+        //
+        // **And the samples inside the event come along.** Android batches a
+        // frame's worth of pen samples into one event and Flutter expands them
+        // into separate moves, so an event rebuilt from its last sample alone
+        // would thin a handwriting stroke to the frame rate. The copy starts at
+        // the oldest sample and each later one is added in turn, the newest
+        // last, which is the order the batch is kept in.
         val props = Array(1) { MotionEvent.PointerProperties() }
         ev.getPointerProperties(0, props[0])
         val coords = Array(1) { MotionEvent.PointerCoords() }
         ev.getPointerCoords(0, coords[0])
-        coords[0].x = out[0]
-        coords[0].y = out[1]
-        return MotionEvent.obtain(
-            ev.downTime, ev.eventTime, ev.action, 1, props, coords,
+        val history = ev.historySize
+        if (history > 0) {
+            coords[0].x = PenInputTransform.stretchX(ev.getHistoricalX(0, 0), w, reach)
+            coords[0].y = ev.getHistoricalY(0, 0)
+            coords[0].pressure = ev.getHistoricalPressure(0, 0)
+            coords[0].size = ev.getHistoricalSize(0, 0)
+        } else {
+            coords[0].x = outX
+        }
+        val out = MotionEvent.obtain(
+            ev.downTime,
+            if (history > 0) ev.getHistoricalEventTime(0) else ev.eventTime,
+            ev.action, 1, props, coords,
             ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision,
             ev.deviceId, ev.edgeFlags, ev.source, ev.flags,
         )
+        for (i in 1 until history) {
+            out.addBatch(
+                ev.getHistoricalEventTime(i),
+                PenInputTransform.stretchX(ev.getHistoricalX(0, i), w, reach),
+                ev.getHistoricalY(0, i),
+                ev.getHistoricalPressure(0, i),
+                ev.getHistoricalSize(0, i),
+                ev.metaState,
+            )
+        }
+        if (history > 0) {
+            out.addBatch(
+                ev.eventTime, outX, ev.getY(0), ev.getPressure(0), ev.getSize(0),
+                ev.metaState,
+            )
+        }
+        return out
     }
 
     /**
-     * The rectangle the incoming coordinates span, in the units they arrive in.
-     *
-     * The platform rescales an orientation-unaware device's range onto the panel's
-     * PORTRAIT rectangle, so that is the default: in landscape, width = the view's
-     * height and height = the view's width.
-     *
-     * If the device reports a range that is plausibly in pixels and smaller than
-     * that rectangle, the pen is not reaching the panel's own edge and the range is
-     * used instead - which stretches what the pen can reach across the full width
-     * rather than leaving a dead strip. A range in the device's own units (0..32767
-     * and the like) says nothing about pixels, and using it would shrink the
-     * mapping, so it is ignored.
+     * The display's short side, in the same pixels the window's coordinates are
+     * in: the width of the rectangle the platform lays an unassociated digitizer
+     * over. Null when the display cannot be read, which is what the measured
+     * fallback in [PenInputTransform.reachFraction] is for.
      */
-    private fun spans(ev: MotionEvent, portraitWidth: Float, portraitHeight: Float): FloatArray {
-        val plain = floatArrayOf(portraitWidth, portraitHeight)
-        val d = ev.device ?: return plain
-        val rx = d.getMotionRange(MotionEvent.AXIS_X, ev.source) ?: return plain
-        val ry = d.getMotionRange(MotionEvent.AXIS_Y, ev.source) ?: return plain
-        val sx = rx.max - rx.min
-        val sy = ry.max - ry.min
-        val pixels = sx > 0f && sy > 0f &&
-            sx <= portraitWidth * 2f && sy <= portraitHeight * 2f
-        return if (pixels) floatArrayOf(sx, sy) else plain
+    @Suppress("DEPRECATION")
+    private fun naturalWidthPx(): Float? {
+        val dm = android.util.DisplayMetrics()
+        windowManager.defaultDisplay.getRealMetrics(dm)
+        val a = dm.widthPixels.toFloat()
+        val b = dm.heightPixels.toFloat()
+        return if (a > 0f && b > 0f) minOf(a, b) else null
+    }
+
+    /**
+     * **One pointer on the screen, not two.**
+     *
+     * Samsung draws no system cursor for an external tablet over OTG, so the app
+     * draws the ring itself (see the canvas). A device that DOES draw one would
+     * draw it at the untouched point, a visible second pointer that is not where
+     * the ink lands - the complaint that sank the previous build. Taking the
+     * system icon away leaves the app's ring as the only pointer.
+     */
+    private fun hidePointerIcon(view: android.view.View) {
+        if (pointerIconHidden) return
+        pointerIconHidden = true
+        view.pointerIcon =
+            android.view.PointerIcon.getSystemIcon(this, android.view.PointerIcon.TYPE_NULL)
+    }
+
+    /** Put the system pointer icon back, for when the stretch is turned off. */
+    private fun restorePointerIcon() {
+        if (!pointerIconHidden) return
+        pointerIconHidden = false
+        window?.decorView?.pointerIcon = null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -157,14 +227,44 @@ class MainActivity : FlutterActivity() {
                         val display = windowManager.defaultDisplay
                         result.success(display.rotation)
                     }
+                    // **What the stretch is doing, in numbers.**
+                    //
+                    // The pen-and-touch readout asks for this: the rotation, the
+                    // window and the display's short side are what the fraction
+                    // is computed from, and the scale is the one number to change
+                    // if the ink ever lands beside the pen again. Read-only, and
+                    // it names no account and no content.
+                    "penReach" -> {
+                        @Suppress("DEPRECATION")
+                        val rot = windowManager.defaultDisplay.rotation
+                        val w = window?.decorView?.width?.toFloat() ?: 0f
+                        val h = window?.decorView?.height?.toFloat() ?: 0f
+                        val natural = naturalWidthPx()
+                        val reach = PenInputTransform.reachFraction(natural, w)
+                        result.success(
+                            mapOf<String, Any?>(
+                                "enabled" to penStretch,
+                                "rotation" to rot,
+                                "windowWidth" to w,
+                                "windowHeight" to h,
+                                "naturalWidth" to natural,
+                                "reach" to reach,
+                                "stretch" to (if (reach > 0f) 1f / reach else 1f),
+                            )
+                        )
+                    }
+                    // **The switch behind Settings ▸ Pen and touch.**
+                    "setPenStretch" -> {
+                        penStretch = call.argument<Boolean>("enabled") ?: true
+                        if (!penStretch) restorePointerIcon()
+                        result.success(penStretch)
+                    }
                     // **What the pen device says about itself.**
                     //
-                    // An external tablet reports its own axes, and which
-                    // rectangle Android lays them over decides whether the
-                    // canvas needs a scale as well as a turn. The ranges are the
-                    // honest source for that: min, max and resolution per axis,
-                    // plus whether Android marks the device external. Read-only,
-                    // and it names no account and no content.
+                    // An external tablet reports its own axes; the pen test
+                    // prints them so a report can confirm or contradict what the
+                    // stretch assumed. Read-only, and it names no account and no
+                    // content.
                     "penDevices" -> {
                         val im = getSystemService(INPUT_SERVICE)
                             as android.hardware.input.InputManager

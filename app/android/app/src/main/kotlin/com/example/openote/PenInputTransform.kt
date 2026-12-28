@@ -1,99 +1,101 @@
 package com.example.openote
 
 /**
- * **Where an external pen tablet's point really is, in the window's coordinates.**
+ * **How far an external pen tablet's point has to be stretched to reach the
+ * screen's width, and why that is the only correction left.**
  *
- * Reported: a Veikk tablet over OTG draws and hovers correctly in portrait, and in
- * landscape the ink and the hover ring land somewhere else - a quarter turn out,
- * and the right third of the screen unreachable.
+ * Measured on the tablet itself, in another app: the ink lands under the pen,
+ * the whole height is reachable, and drawing rightwards the ink stops at about
+ * two thirds of the width. So the platform is laying the tablet's own axes over
+ * the display's NATURAL (portrait) rectangle - an external digitizer has no
+ * display association to tell it otherwise - and in landscape that rectangle is
+ * only the left part of the window.
  *
- * The cause is below the app. Android rotates a finger and the built-in S Pen into
- * the landscape frame, but an external digitizer over USB has no display
- * association, so its coordinates keep arriving in the panel's own portrait frame.
- * Android does not clip them either - it rescales the device's range onto that
- * portrait rectangle - which is why the reachable area is portrait-shaped inside a
- * landscape window and the far third of the screen cannot be touched.
+ * Nothing else is wrong, so nothing else is touched. y arrives where it should
+ * and is left exactly as it is. The quarter turn an earlier build applied is
+ * gone: it turned points the platform had already placed correctly, which is
+ * what pushed the ink off the pen and made the bottom of the page unreachable.
+ * The one correction is a scale on x, so the pen's own reach covers the window's
+ * whole width and the page can fill the screen and still be reachable.
  *
- * **Why here and not in the canvas.** A point outside the window never reaches the
- * canvas at all: the framework hit-tests at the position, the position is outside,
- * and the event is dropped. So a correction applied to what the canvas receives
- * can only move the dead region, not remove it. This runs before dispatch, so a
- * pen-down anywhere on the panel arrives as an ordinary in-window event.
+ * **Why one function.** The ink, the hover ring and every gesture read the point
+ * this returns, because it is applied before the framework sees the event. An
+ * earlier build worked its scale out per event SOURCE, so the hover event and
+ * the touch event could normalise by different spans: the ring sat under the pen
+ * and the ink landed beside it. One function, one set of inputs, both paths, so
+ * they cannot drift apart.
  *
- * **Why this object and not the MotionEvent.** It is pure arithmetic with no
- * Android types, so the part that can be wrong quietly - the direction of the turn,
- * and whether a clamped range still stretches to the full width - is testable on
- * the JVM. [PenInput] does the MotionEvent plumbing around it.
+ * It is pure arithmetic with no Android types, so the part that can be wrong
+ * quietly is testable on the JVM; [MainActivity] does the MotionEvent plumbing
+ * around it.
  */
 object PenInputTransform {
 
     /**
-     * The turn to undo, as Android reports it: 0 for the panel's own orientation,
-     * 1 and 3 for the two landscape orientations, 2 for upside down.
-     *
-     * ROTATION_90 is the DRAWN GRAPHICS turned 90 degrees clockwise - Android says
-     * so in as many words, and the direction that has to be undone is the
-     * graphics', not the hand's. That is the difference between ink landing under
-     * the pen and ink landing mirrored about the screen's centre line, which looks
-     * plausible everywhere except the middle.
+     * **The build-time switch.** False and this build ships with the pen exactly
+     * as the platform reports it: ink under the pen, and the right part of the
+     * page out of reach. Settings ▸ Pen and touch turns the same thing off at
+     * runtime, which is what undoes a bad build without waiting for another one.
      */
-    fun turnNeeded(rotation: Int): Boolean = rotation == 1 || rotation == 3
+    const val ENABLED_AT_BUILD = true
 
     /**
-     * Turn one point of the panel into the window.
+     * **How much of the window's width the pen reaches, when the display cannot
+     * say.**
      *
-     * [x] and [y] arrive in the frame the platform delivered them in, which for a
-     * device it did not rotate spans [spanX] by [spanY] - in practice the panel's
-     * portrait rectangle. Normalising by that span before mapping is what makes a
-     * device whose range Android clamped (so the pen never reaches the panel's own
-     * edge) still stretch across the full landscape width instead of leaving a
-     * dead strip. When the span is the whole portrait rectangle the arithmetic
-     * collapses to a plain turn, which is the common case.
+     * Measured on his tablet: drawing rightwards in another app, the ink stopped
+     * at roughly two thirds of the width. It is a constant only because the
+     * number cannot be read out of the device - an external digitizer reports its
+     * own axes, not the rectangle the platform laid them over.
      *
-     * Returns the point in window coordinates, clamped to the window so a stray
-     * sample cannot land outside and be dropped again.
+     * It is the one guessed number here, so it says what being wrong looks like:
+     * if the ink lands LEFT of the pen towards the right edge, this is too small;
+     * if it lands RIGHT of it, too large. Then it is re-measured, or replaced by
+     * a calibration the person runs once.
      */
-    fun apply(
-        rotation: Int,
-        x: Float,
-        y: Float,
-        spanX: Float,
-        spanY: Float,
+    const val MEASURED_REACH = 2f / 3f
+
+    /**
+     * Landscape, and only landscape.
+     *
+     * ROTATION_90 and ROTATION_270 are the two landscape orientations; 0 is the
+     * panel's own portrait, which is the orientation he studies in and must not
+     * change, and 2 is upside down.
+     */
+    fun landscape(rotation: Int): Boolean = rotation == 1 || rotation == 3
+
+    /**
+     * How much of [windowWidth] the pen can reach, as a fraction of it.
+     *
+     * [naturalWidth] is the display's short side: the width of the rectangle the
+     * platform maps a digitizer it cannot associate with a display onto. That is
+     * the computed answer whenever it leaves a gap worth closing.
+     *
+     * A fraction of 1 means there is nothing to stretch - the pen already has the
+     * whole width. Anything under 0.4 is not a pen that falls short of the edge,
+     * it is a window that is not what this code believes it is (a split screen, a
+     * desktop-mode window), and guessing there would move the ink off the pen for
+     * no reason, so that case is left alone too.
+     */
+    fun reachFraction(
+        naturalWidth: Float?,
         windowWidth: Float,
-        windowHeight: Float,
-    ): FloatArray {
-        if (!turnNeeded(rotation) || spanX <= 0f || spanY <= 0f ||
-            windowWidth <= 0f || windowHeight <= 0f
-        ) {
-            return floatArrayOf(x, y)
-        }
-        // 0..1 across the frame the platform used.
-        val nx = (x / spanX).coerceIn(0f, 1f)
-        val ny = (y / spanY).coerceIn(0f, 1f)
-        val out = when (rotation) {
-            // Graphics turned clockwise: the panel's top-left corner is the
-            // window's top-right, so the panel's y runs leftwards from the right
-            // edge and the panel's x runs down from the top.
-            1 -> floatArrayOf((1f - ny) * windowWidth, nx * windowHeight)
-            // Graphics turned counter-clockwise: the panel's top-left corner is
-            // the window's bottom-left.
-            3 -> floatArrayOf(ny * windowWidth, (1f - nx) * windowHeight)
-            else -> floatArrayOf(x, y)
-        }
-        out[0] = out[0].coerceIn(0f, windowWidth)
-        out[1] = out[1].coerceIn(0f, windowHeight)
-        return out
+        measured: Float = MEASURED_REACH,
+    ): Float {
+        if (windowWidth <= 0f) return 1f
+        if (naturalWidth == null || naturalWidth <= 0f) return measured
+        val f = naturalWidth / windowWidth
+        return if (f >= 0.4f && f <= 0.95f) f else 1f
     }
 
     /**
-     * Whether a point is proof that this device's coordinates were NOT turned.
+     * One x, stretched so [reach] of the window's width becomes all of it.
      *
-     * A turned coordinate cannot fall outside the window. An unturned one can,
-     * whenever the pen is over the part of the panel beyond the window's edge - and
-     * in landscape the panel's height is the window's width, so that is most of the
-     * tablet. This is the fallback for devices older than API 29, where the
-     * platform cannot say whether a device is external.
+     * y is deliberately absent: it already fills the height, and moving it would
+     * take the ink off the pen in the other axis.
      */
-    fun provesUnturned(x: Float, y: Float, windowWidth: Float, windowHeight: Float): Boolean =
-        x < 0f || y < 0f || x > windowWidth || y > windowHeight
+    fun stretchX(x: Float, windowWidth: Float, reach: Float): Float {
+        if (windowWidth <= 0f || reach <= 0f || reach >= 0.999f) return x
+        return (x / reach).coerceIn(0f, windowWidth)
+    }
 }

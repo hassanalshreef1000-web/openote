@@ -536,6 +536,13 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             _row(l.settingsHoldToErase,
                 _toggle(app.holdToErase, app.setHoldToErase),
                 hint: l.settingsHoldToEraseHint),
+            // **The pen tablet's reach.** On by default, and here rather than on
+            // the Draw tab because it is about the hardware and set once: the
+            // tablet's point is right but it stops short of the screen's edge,
+            // and this is what spreads it across the whole width. Off is the way
+            // back to an untouched pen if a build's scale is ever wrong.
+            _row(l.settingsPenStretch, _toggle(app.penStretch, app.setPenStretch),
+                hint: l.settingsPenStretchHint),
             _row(
                 l.settingsTouchDrawing,
                 _choice<TouchDrawing>(

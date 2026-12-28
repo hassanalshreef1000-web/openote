@@ -18,6 +18,7 @@ import 'package:super_clipboard/super_clipboard.dart'
 import '../canvas/align_guides.dart';
 import '../canvas/canvas_controller.dart';
 import '../canvas/ink_shapes.dart';
+import '../core/display_rotation.dart';
 import '../core/engine.dart';
 import '../core/ids.dart';
 import '../core/onote_ffi.dart';
@@ -7001,6 +7002,27 @@ class AppState extends ChangeNotifier
     notifyListeners();
   }
 
+  /// **Stretch the pen tablet's reach across the screen's width.**
+  ///
+  /// On by default. An external tablet's point arrives where it should be but
+  /// its reach stops at about two thirds of the width, so the page cannot both
+  /// fill the screen and be reachable without scaling x. See
+  /// `PenInputTransform` on the Android side for what the scale is and where the
+  /// number comes from.
+  ///
+  /// Off puts the pen back exactly as the platform reports it: ink under the
+  /// pen, and the right of the page out of reach. That is what undoes a build
+  /// whose scale is wrong, without waiting for another build.
+  bool penStretch = true;
+  void setPenStretch(bool v) {
+    penStretch = v;
+    _repo.setSetting('penStretch', v);
+    // The transform runs in the native side, before Flutter sees a point, so
+    // the switch has to reach it now rather than on the next rebuild.
+    unawaited(setPenStretchNative(v));
+    notifyListeners();
+  }
+
   TouchDrawing touchDrawing = TouchDrawing.auto;
 
   void setTouchDrawing(TouchDrawing v) {
@@ -9724,6 +9746,11 @@ class AppState extends ChangeNotifier
     if (perfOverlay) PerfProbe.setRuntime(true);
     final hte = _repo.getSetting('holdToErase');
     if (hte is bool) holdToErase = hte;
+    final pst = _repo.getSetting('penStretch');
+    if (pst is bool) penStretch = pst;
+    // Only worth a channel call when it is off: the native side starts on,
+    // which is the default and the common case.
+    if (!penStretch) unawaited(setPenStretchNative(false));
     final td = _repo.getSetting('touchDrawing') as String?;
     if (td != null) {
       touchDrawing = TouchDrawing.values.asNameMap()[td] ?? touchDrawing;

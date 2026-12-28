@@ -2169,6 +2169,21 @@ abstract class L {
   /// **'What your pen and its buttons report.'**
   String get settingsPenTestHint;
 
+  /// Settings row: the external pen tablet stops short of the screen's edge,
+  /// and this spreads its reach across the whole width. Shown as an on/off
+  /// pair, so keep it short.
+  ///
+  /// In en, this message translates to:
+  /// **'Pen tablet reaches the full width'**
+  String get settingsPenStretch;
+
+  /// Under the switch: what stretching the pen does, and what turning it off
+  /// restores.
+  ///
+  /// In en, this message translates to:
+  /// **'Stretches the pen across the whole screen so the page can fill it. Off puts the pen back exactly where the system reports it.'**
+  String get settingsPenStretchHint;
+
   /// Row label.
   ///
   /// In en, this message translates to:

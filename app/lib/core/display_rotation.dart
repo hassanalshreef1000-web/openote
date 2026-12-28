@@ -3,12 +3,10 @@ import 'package:flutter/services.dart';
 
 /// **Which way the display is turned, as the platform reports it.**
 ///
-/// Only one thing needs this: an external pen tablet whose coordinates the
-/// platform did not turn ([PenInputRotation]). Compensating for that means
-/// turning them by 90 degrees, and the two landscape orientations need opposite
-/// turns - which is a fact about the device in the hand, not about the layout,
-/// and Flutter does not expose it. `MediaQuery` says landscape; it does not say
-/// which way.
+/// The pen stretch on the Android side needs it, and so does the readout: the
+/// correction is landscape-only, and which way the screen is turned is a fact
+/// about the device in the hand rather than about the layout. `MediaQuery` says
+/// landscape; it does not say which way.
 ///
 /// So the answer comes from the platform, in the same way the app already asks
 /// about pen buttons and window modes: a small channel, answered by
@@ -117,5 +115,83 @@ Future<List<PenDeviceInfo>> readPenDevices() async {
     ];
   } catch (_) {
     return const [];
+  }
+}
+
+/// **What the native side is doing to the pen's x, in numbers.**
+///
+/// The stretch itself happens before the framework sees the event, so nothing on
+/// this side computes it and nothing on this side may work out a second opinion:
+/// the ink, the hover ring and every gesture all read the one point that comes
+/// out of it. This is the readout for the pen test, and the switch behind
+/// Settings > Pen and touch.
+///
+/// `reach` is how much of the window's width the pen can actually reach, as a
+/// fraction of it; `stretch` is what the coordinates are multiplied by to make
+/// that fraction the whole width. A reach of 1 means nothing is being stretched.
+class PenReach {
+  const PenReach({
+    required this.enabled,
+    required this.rotation,
+    required this.windowWidth,
+    required this.windowHeight,
+    required this.naturalWidth,
+    required this.reach,
+    required this.stretch,
+  });
+
+  /// Whether the stretch is on at all.
+  final bool enabled;
+
+  /// Android's rotation constants: 0 natural, 1 and 3 the two landscapes.
+  final int rotation;
+
+  final double windowWidth;
+  final double windowHeight;
+
+  /// The display's short side, which is the width the platform lays an
+  /// unassociated digitizer over. Null when the display could not be read, and
+  /// then the native side uses its measured fallback.
+  final double? naturalWidth;
+
+  final double reach;
+  final double stretch;
+
+  static PenReach? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final map = m.cast<Object?, Object?>();
+    return PenReach(
+      enabled: (map['enabled'] as bool?) ?? false,
+      rotation: (map['rotation'] as int?) ?? 0,
+      windowWidth: (map['windowWidth'] as num?)?.toDouble() ?? 0,
+      windowHeight: (map['windowHeight'] as num?)?.toDouble() ?? 0,
+      naturalWidth: (map['naturalWidth'] as num?)?.toDouble(),
+      reach: (map['reach'] as num?)?.toDouble() ?? 1,
+      stretch: (map['stretch'] as num?)?.toDouble() ?? 1,
+    );
+  }
+}
+
+/// Ask what the stretch is doing. Null on every platform that does not answer.
+Future<PenReach?> readPenReach() async {
+  try {
+    final raw = await DisplayRotation.channel.invokeMethod<Object?>('penReach');
+    return PenReach.fromMap(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Turn the stretch on or off for this session.
+///
+/// The setting is kept on this side (Settings > Pen and touch) and pushed here,
+/// because the transform lives in the native side and has to be off before the
+/// next stroke rather than a frame later.
+Future<void> setPenStretchNative(bool enabled) async {
+  try {
+    await DisplayRotation.channel
+        .invokeMethod<bool>('setPenStretch', {'enabled': enabled});
+  } catch (_) {
+    // No channel on this platform: no transform to switch, nothing to report.
   }
 }

@@ -1312,6 +1312,12 @@ class LIt extends L {
 
   @override
   String get settingsPenTestHint =>
+
+  @override
+  String get settingsPenStretch => 'La tavoletta raggiunge tutta la larghezza';
+
+  @override
+  String get settingsPenStretchHint => 'Allarga la penna su tutto lo schermo così la pagina può riempirlo. Disattivato rimette la penna esattamente dove la mette il sistema.';
       'Che cosa riportano la penna e i suoi pulsanti.';
 
   @override

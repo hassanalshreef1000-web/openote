@@ -1310,6 +1310,12 @@ class LEs extends L {
   String get settingsPenTestHint => 'Lo que informan tu lápiz y sus botones.';
 
   @override
+  String get settingsPenStretch => 'La tableta alcanza todo el ancho';
+
+  @override
+  String get settingsPenStretchHint => 'Estira el lápiz por toda la pantalla para que la página pueda llenarla. Desactivado deja el lápiz justo donde lo sitúa el sistema.';
+
+  @override
   String get settingsShortcuts => 'Atajos de teclado';
 
   @override

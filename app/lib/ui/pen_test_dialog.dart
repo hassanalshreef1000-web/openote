@@ -117,6 +117,13 @@ class _PenTestDialogState extends State<_PenTestDialog> {
     readPenDevices().then((d) {
       if (mounted) setState(() => _devices = d);
     });
+    // **What the pen stretch is doing, in numbers.** It is the one number in
+    // this app that can be wrong without anything looking broken, and the
+    // readout is where a report about the ink landing beside the pen becomes
+    // checkable instead of a guess.
+    readPenReach().then((r) {
+      if (mounted) setState(() => _reach = r);
+    });
   }
 
   @override
@@ -204,6 +211,9 @@ class _PenTestDialogState extends State<_PenTestDialog> {
   /// The pen devices the platform reported, and which way the display is turned.
   List<PenDeviceInfo> _devices = const [];
 
+  /// What the native side says it is doing to the pen's x.
+  PenReach? _reach;
+
   /// The lines, with runs of identical events collapsed to `x12`.
   List<String> get _lines {
     final out = <String>[];
@@ -235,6 +245,13 @@ class _PenTestDialogState extends State<_PenTestDialog> {
           'pen devices: none reported (no pen attached, or no Android channel)'
         else
           ..._devices.map((d) => d.line),
+        if (_reach != null)
+          // stays-english: pasted into bug reports, like the rest of this block
+          'pen stretch: ${_reach!.enabled ? 'on' : 'off'}, rotation ${_reach!.rotation}, '
+              'window ${_reach!.windowWidth.round()}x${_reach!.windowHeight.round()}, '
+              'display short side ${_reach!.naturalWidth?.round() ?? 0}, '
+              'reach ${_reach!.reach.toStringAsFixed(3)} of the width, '
+              'x scaled by ${_reach!.stretch.toStringAsFixed(3)}',
         'button bits seen: 0x${_buttonBits.toRadixString(16)}',
         'last event would: $_verdict',
         '',

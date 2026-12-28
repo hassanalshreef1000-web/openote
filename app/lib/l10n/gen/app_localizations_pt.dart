@@ -1309,6 +1309,12 @@ class LPt extends L {
   String get settingsPenTestHint => 'O que a caneta e seus botões informam.';
 
   @override
+  String get settingsPenStretch => 'A prancheta alcança toda a largura';
+
+  @override
+  String get settingsPenStretchHint => 'Estica a caneta por todo o ecrã para que a página o possa encher. Desligado devolve a caneta exatamente onde o sistema a coloca.';
+
+  @override
   String get settingsShortcuts => 'Atalhos de teclado';
 
   @override
