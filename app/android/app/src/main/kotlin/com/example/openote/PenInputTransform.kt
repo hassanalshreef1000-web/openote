@@ -98,8 +98,12 @@ object PenInputTransform {
         if (span != null && span > 0f && naturalWidth != null && naturalWidth > 0f &&
             near(span, naturalWidth)
         ) {
+            // The device works in the display's pixels, so the fraction is
+            // arithmetic - unless the arithmetic describes no pen at all, which
+            // means this window is not the one the display describes, and then
+            // nothing is stretched.
             val f = naturalWidth / windowWidth
-            if (sane(f)) return f
+            return if (sane(f)) f else 1f
         }
         return if (sane(measured)) measured else 1f
     }
