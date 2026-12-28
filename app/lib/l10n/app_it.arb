@@ -347,7 +347,7 @@
   "settingsPenTest": "Test di penna e tocco",
   "settingsPenTestHint": "Che cosa riportano la penna e i suoi pulsanti.",
   "settingsPenStretch": "La tavoletta raggiunge tutta la larghezza",
-  "settingsPenStretchHint": "Allarga la penna su tutto lo schermo così la pagina può riempirlo. Disattivato rimette la penna esattamente dove la mette il sistema.",
+  "settingsPenStretchHint": "Distribuisce la penna su tutta la larghezza.",
   "settingsShortcuts": "Scorciatoie da tastiera",
   "settingsShortcutsHint": "Ctrl+/",
   "settingsReportProblem": "Segnala un problema o proponi un'idea",

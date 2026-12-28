@@ -2181,7 +2181,7 @@ abstract class L {
   /// restores.
   ///
   /// In en, this message translates to:
-  /// **'Stretches the pen across the whole screen so the page can fill it. Off puts the pen back exactly where the system reports it.'**
+  /// **'Spreads the pen across the whole screen width.'**
   String get settingsPenStretchHint;
 
   /// Row label.

@@ -347,7 +347,7 @@
   "settingsPenTest": "Stift- und Berührungstest",
   "settingsPenTestHint": "Was dein Stift und seine Tasten melden.",
   "settingsPenStretch": "Stifttablett erreicht die volle Breite",
-  "settingsPenStretchHint": "Dehnt den Stift über den ganzen Bildschirm, damit die Seite ihn füllen kann. Aus setzt den Stift genau dorthin zurück, wo das System ihn meldet.",
+  "settingsPenStretchHint": "Verteilt den Stift über die ganze Bildschirmbreite.",
   "settingsShortcuts": "Tastenkürzel",
   "settingsShortcutsHint": "Strg+/",
   "settingsReportProblem": "Problem melden oder Idee teilen",

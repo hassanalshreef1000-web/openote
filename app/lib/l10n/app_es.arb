@@ -347,7 +347,7 @@
   "settingsPenTest": "Prueba de lápiz y táctil",
   "settingsPenTestHint": "Lo que informan tu lápiz y sus botones.",
   "settingsPenStretch": "La tableta alcanza todo el ancho",
-  "settingsPenStretchHint": "Estira el lápiz por toda la pantalla para que la página pueda llenarla. Desactivado deja el lápiz justo donde lo sitúa el sistema.",
+  "settingsPenStretchHint": "Reparte el lápiz por todo el ancho de la pantalla.",
   "settingsShortcuts": "Atajos de teclado",
   "settingsShortcutsHint": "Ctrl+/",
   "settingsReportProblem": "Informar de un problema o proponer una idea",

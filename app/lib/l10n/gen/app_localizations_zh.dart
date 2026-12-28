@@ -1251,7 +1251,7 @@ class LZh extends L {
   String get settingsPenStretch => '手写板铺满整个宽度';
 
   @override
-  String get settingsPenStretchHint => '把手写笔的触控范围拉伸到整个屏幕，页面才能铺满。关闭后手写笔回到系统报告的原始位置。';
+  String get settingsPenStretchHint => '把手写笔铺满整个屏幕宽度。';
 
   @override
   String get settingsShortcuts => '键盘快捷键';

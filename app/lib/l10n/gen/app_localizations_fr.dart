@@ -1317,7 +1317,7 @@ class LFr extends L {
   String get settingsPenStretch => 'La tablette atteint toute la largeur';
 
   @override
-  String get settingsPenStretchHint => 'Étire le stylet sur tout l\'écran pour que la page puisse le remplir. Désactivé remet le stylet exactement là où le système le place.';
+  String get settingsPenStretchHint => 'Répartit le stylet sur toute la largeur de l\'écran.';
       'Ce que votre stylet et ses boutons signalent.';
 
   @override

@@ -1750,7 +1750,7 @@
   "@settingsPenStretch": {
     "description": "Settings row: the external pen tablet stops short of the screen's edge, and this spreads its reach across the whole width. Shown as an on/off pair, so keep it short."
   },
-  "settingsPenStretchHint": "Stretches the pen across the whole screen so the page can fill it. Off puts the pen back exactly where the system reports it.",
+  "settingsPenStretchHint": "Spreads the pen across the whole screen width.",
   "@settingsPenStretchHint": {
     "description": "Under the switch: what stretching the pen does, and what turning it off restores."
   },

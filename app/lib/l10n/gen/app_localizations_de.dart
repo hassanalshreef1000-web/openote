@@ -1318,7 +1318,7 @@ class LDe extends L {
   String get settingsPenStretch => 'Stifttablett erreicht die volle Breite';
 
   @override
-  String get settingsPenStretchHint => 'Dehnt den Stift über den ganzen Bildschirm, damit die Seite ihn füllen kann. Aus setzt den Stift genau dorthin zurück, wo das System ihn meldet.';
+  String get settingsPenStretchHint => 'Verteilt den Stift über die ganze Bildschirmbreite.';
 
   @override
   String get settingsShortcuts => 'Tastenkürzel';
