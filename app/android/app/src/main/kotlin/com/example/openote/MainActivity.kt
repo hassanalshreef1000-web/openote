@@ -106,6 +106,7 @@ class MainActivity : FlutterActivity() {
         // a range for its axes; a mouse reports relative movement.
         val axisX = device.getMotionRange(MotionEvent.AXIS_X)
         if (axisX == null || axisX.max - axisX.min <= 1f) return null
+        val axisY = device.getMotionRange(MotionEvent.AXIS_Y)
 
         // The window the events are in. The decor view's size is the window's,
         // and it is what the coordinates are measured against.
@@ -117,8 +118,10 @@ class MainActivity : FlutterActivity() {
 
         val reach = PenInputTransform.reachFraction(
             reportedSpanX = axisX.max - axisX.min,
+            reportedSpanY = axisY?.let { it.max - it.min },
             naturalWidth = naturalWidthPx(),
             windowWidth = w,
+            windowHeight = h,
         )
         val x = ev.getX(0)
         val outX = PenInputTransform.stretchX(x, w, reach)
@@ -194,7 +197,7 @@ class MainActivity : FlutterActivity() {
      * [PenInputTransform.reachFraction] reads when the number happens to be in
      * pixels.
      */
-    private fun penDeviceAxisX(): Float? {
+    private fun penDeviceAxisX(): FloatArray? {
         val im = getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager
         for (id in im.inputDeviceIds) {
             val d = im.getInputDevice(id) ?: continue
@@ -202,8 +205,10 @@ class MainActivity : FlutterActivity() {
             val pen = (d.sources and android.view.InputDevice.SOURCE_STYLUS) != 0 ||
                 (d.sources and android.view.InputDevice.SOURCE_MOUSE) != 0
             if (!pen) continue
-            val r = d.getMotionRange(MotionEvent.AXIS_X) ?: continue
-            if (r.max - r.min > 1f) return r.max - r.min
+            val rx = d.getMotionRange(MotionEvent.AXIS_X) ?: continue
+            if (rx.max - rx.min <= 1f) continue
+            val ry = d.getMotionRange(MotionEvent.AXIS_Y)
+            return floatArrayOf(rx.max - rx.min, ry?.let { it.max - it.min } ?: 0f)
         }
         return null
     }
@@ -266,9 +271,11 @@ class MainActivity : FlutterActivity() {
                         val natural = naturalWidthPx()
                         val penAxis = penDeviceAxisX()
                         val reach = PenInputTransform.reachFraction(
-                            reportedSpanX = penAxis,
+                            reportedSpanX = penAxis?.get(0),
+                            reportedSpanY = penAxis?.get(1),
                             naturalWidth = natural,
                             windowWidth = w,
+                            windowHeight = h,
                         )
                         result.success(
                             mapOf<String, Any?>(
@@ -277,7 +284,8 @@ class MainActivity : FlutterActivity() {
                                 "windowWidth" to w,
                                 "windowHeight" to h,
                                 "naturalWidth" to natural,
-                                "penSpanX" to penAxis,
+                                "penSpanX" to penAxis?.get(0),
+                                "penSpanY" to penAxis?.get(1),
                                 "reach" to reach,
                                 "stretch" to (if (reach > 0f) 1f / reach else 1f),
                             )

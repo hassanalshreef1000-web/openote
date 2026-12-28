@@ -92,11 +92,32 @@ object PenInputTransform {
      */
     fun reachFraction(
         reportedSpanX: Float?,
+        reportedSpanY: Float?,
         naturalWidth: Float?,
         windowWidth: Float,
+        windowHeight: Float,
         measured: Float = MEASURED_REACH,
     ): Float {
-        if (windowWidth <= 0f) return 1f
+        if (windowWidth <= 0f || windowHeight <= 0f) return 1f
+        // **The case that must be refused, not scaled.**
+        //
+        // If the pen's own x range is narrower than the window while its y range
+        // is taller than it, the two numbers describe the panel's PORTRAIT
+        // rectangle: the platform laid the tablet over the natural orientation and
+        // clamped what fell outside the window. Then the pen's lower part is
+        // discarded before any app sees it, the mapping is not a proportional
+        // squeeze, and stretching x would distort the ink while leaving the dead
+        // part exactly where it was. Scaling is refused and the page stays as it
+        // is; that state needs the tablet read directly, not a factor.
+        //
+        // A device reporting in its own units cannot trigger this: its ranges are
+        // tens of thousands, so the x span is never under the window's width.
+        if (reportedSpanX != null && reportedSpanY != null &&
+            reportedSpanX > 0f && reportedSpanY > 0f &&
+            reportedSpanX < windowWidth && reportedSpanY > windowHeight
+        ) {
+            return 1f
+        }
         val span = reportedSpanX
         if (span != null && span > 0f && near(span, windowWidth)) return 1f
         if (span != null && span > 0f && naturalWidth != null && naturalWidth > 0f &&
