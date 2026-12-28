@@ -536,6 +536,20 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             _row(l.settingsHoldToErase,
                 _toggle(app.holdToErase, app.setHoldToErase),
                 hint: l.settingsHoldToEraseHint),
+            // **An external tablet's pen landing in the wrong place.**
+            //
+            // Automatic is the default and what the canvas does anyway: it turns
+            // the point only when the coordinates prove the system did not. This
+            // is here because the person who owns the tablet should not have to
+            // draw a wrong stroke first to prove it to the app.
+            _row(
+                l.penTurn,
+                _choice<PenTurn>(
+                  PenTurn.values,
+                  app.penTurn,
+                  app.setPenTurn,
+                  (v) => v.label(l),
+                )),
             _row(
                 l.settingsTouchDrawing,
                 _choice<TouchDrawing>(

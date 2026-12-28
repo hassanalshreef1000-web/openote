@@ -1547,6 +1547,18 @@ class LEn extends L {
   String get touchDrawAuto => 'Automatic';
 
   @override
+  String get penTurn => 'Pen tablet over USB';
+
+  @override
+  String get penTurnAuto => 'Automatic';
+
+  @override
+  String get penTurnOff => "Don't turn it";
+
+  @override
+  String get penTurnOn => 'Turn it';
+
+  @override
   String get touchDrawNever => 'Never';
 
   @override

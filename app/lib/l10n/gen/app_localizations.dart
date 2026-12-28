@@ -2594,6 +2594,18 @@ abstract class L {
   /// In en, this message translates to:
   /// **'Automatic'**
   String get touchDrawAuto;
+  /// Setting row: an external drawing tablet connected by USB or Bluetooth. This row fixes its pen landing in the wrong place in landscape.
+  String get penTurn;
+
+  /// Option: turn the tablet's coordinates only when they prove the system did not turn them.
+  String get penTurnAuto;
+
+  /// Option: never change the tablet's coordinates.
+  String get penTurnOff;
+
+  /// Option: always turn the tablet's coordinates.
+  String get penTurnOn;
+
 
   /// Setting: fingers only move and zoom the page; drawing needs a stylus or the mouse. Shown in a small dropdown — one word if the language allows.
   ///

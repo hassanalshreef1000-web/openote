@@ -1561,6 +1561,18 @@ class LDe extends L {
   String get touchDrawAuto => 'Automatisch';
 
   @override
+  String get penTurn => 'Stifttablett über USB';
+
+  @override
+  String get penTurnAuto => 'Automatisch';
+
+  @override
+  String get penTurnOff => "Nicht drehen";
+
+  @override
+  String get penTurnOn => 'Drehen';
+
+  @override
   String get touchDrawNever => 'Nie';
 
   @override

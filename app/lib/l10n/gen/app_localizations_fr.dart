@@ -1561,6 +1561,18 @@ class LFr extends L {
   String get touchDrawAuto => 'Automatique';
 
   @override
+  String get penTurn => 'Tablette stylet en USB';
+
+  @override
+  String get penTurnAuto => 'Automatique';
+
+  @override
+  String get penTurnOff => "Ne pas pivoter";
+
+  @override
+  String get penTurnOn => 'Pivoter';
+
+  @override
   String get touchDrawNever => 'Jamais';
 
   @override

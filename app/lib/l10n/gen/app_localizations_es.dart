@@ -1556,6 +1556,18 @@ class LEs extends L {
   String get touchDrawAuto => 'Automático';
 
   @override
+  String get penTurn => 'Tableta con lápiz por USB';
+
+  @override
+  String get penTurnAuto => 'Automático';
+
+  @override
+  String get penTurnOff => "No girar";
+
+  @override
+  String get penTurnOn => 'Girar';
+
+  @override
   String get touchDrawNever => 'Nunca';
 
   @override

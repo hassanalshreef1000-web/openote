@@ -299,6 +299,20 @@ class _PageCanvasState extends State<PageCanvas>
       return e.localPosition;
     }
     final rotation = _penRotation;
+    // What the person chose in Settings > Pen and touch. Automatic is the
+    // evidence below; the two forced answers are for a tablet that lands wrong
+    // on the very first stroke and for one that is handled correctly by its own
+    // system, where waiting for proof is not wanted either.
+    switch (app.penTurn) {
+      case PenTurn.off:
+        return e.localPosition;
+      case PenTurn.on:
+        final turned = rotation.correct(e.position, _windowSize);
+        final box = context.findRenderObject();
+        return box is RenderBox ? box.globalToLocal(turned) : e.localPosition;
+      case PenTurn.auto:
+        break;
+    }
     if (!_penTurned && rotation.provesTurned(e.position, _windowSize)) {
       // This device is turned correctly (a built-in pen, or any Android 14
       // device). Nothing to do here, ever.

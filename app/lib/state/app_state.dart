@@ -185,6 +185,20 @@ enum TouchDrawing {
   // returns English is the one thing `l10n_test.dart` cannot see.
 }
 
+/// **Whether an external pen tablet's coordinates get turned.**
+///
+/// Reported: a Veikk tablet over OTG draws and hovers correctly in portrait, and
+/// in landscape the ink and the ring land somewhere else - because Android
+/// before 14 does not apply the display rotation to an absolute digitizer's
+/// coordinates. See `PenInputRotation` for the whole story.
+///
+/// [auto] is the default and the only one most people ever need: the canvas
+/// turns the point only when the coordinates prove the system did not, so a
+/// built-in pen and any Android 14 device are never turned twice. [on] and [off]
+/// are there for the person whose tablet lands wrong on the very first stroke
+/// and who does not want to wait for the proof.
+enum PenTurn { auto, on, off }
+
 /// A right-hand panel's width: where it starts, and how far it can be dragged
 /// either way (style guide §7c). Review writing starts a little wider, because
 /// each item carries a sentence and its suggestions.
@@ -7009,6 +7023,15 @@ class AppState extends ChangeNotifier
     notifyListeners();
   }
 
+  /// Whether an external pen tablet's coordinates get turned. See [PenTurn].
+  PenTurn penTurn = PenTurn.auto;
+
+  void setPenTurn(PenTurn v) {
+    penTurn = v;
+    _repo.setSetting('penTurn', v.name);
+    notifyListeners();
+  }
+
   /// Bringing a pen NEAR the page switches to inking (PLANNING.md: "auto
   /// detect when a pen is in proximity of the page and always assume to use
   /// it for inking rather than selecting"). Only ever switches FROM the
@@ -9727,6 +9750,10 @@ class AppState extends ChangeNotifier
     final td = _repo.getSetting('touchDrawing') as String?;
     if (td != null) {
       touchDrawing = TouchDrawing.values.asNameMap()[td] ?? touchDrawing;
+    }
+    final ptn = _repo.getSetting('penTurn') as String?;
+    if (ptn != null) {
+      penTurn = PenTurn.values.asNameMap()[ptn] ?? penTurn;
     }
     final pp = _repo.getSetting('penProximity');
     // `penProximity` was a stored setting and is now always on. Read and

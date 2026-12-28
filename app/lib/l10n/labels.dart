@@ -63,6 +63,15 @@ extension TouchDrawingLabel on TouchDrawing {
   String? tip(L l) => this == TouchDrawing.auto ? l.touchDrawAutoTip : null;
 }
 
+/// A pen tablet's coordinate turn, in words.
+extension PenTurnLabel on PenTurn {
+  String label(L l) => switch (this) {
+        PenTurn.auto => l.penTurnAuto,
+        PenTurn.on => l.penTurnOn,
+        PenTurn.off => l.penTurnOff,
+      };
+}
+
 /// A side panel's name: what its header and the button that opens it both
 /// say, so they cannot drift apart.
 extension SidePanelKindLabel on SidePanelKind {

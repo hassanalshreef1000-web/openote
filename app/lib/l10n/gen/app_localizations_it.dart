@@ -1560,6 +1560,18 @@ class LIt extends L {
   String get touchDrawAuto => 'Automatico';
 
   @override
+  String get penTurn => 'Tavoletta con penna via USB';
+
+  @override
+  String get penTurnAuto => 'Automatico';
+
+  @override
+  String get penTurnOff => "Non ruotare";
+
+  @override
+  String get penTurnOn => 'Ruota';
+
+  @override
   String get touchDrawNever => 'Mai';
 
   @override
