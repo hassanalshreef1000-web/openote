@@ -77,7 +77,9 @@ class MainActivity : FlutterActivity() {
         val rotation = windowManager.defaultDisplay.rotation
         if (!PenInputTransform.turnNeeded(rotation)) return null
 
-        val view = flutterView ?: return null
+        // The window the events are in. The decor view's size is the window's,
+        // and it is what the coordinates are measured against.
+        val view = window?.decorView ?: return null
         val w = view.width.toFloat()
         val h = view.height.toFloat()
         // Landscape only, and only when the view has a size.
