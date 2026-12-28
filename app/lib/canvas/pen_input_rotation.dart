@@ -48,13 +48,22 @@ class PenInputRotation {
   Offset correct(Offset raw, Size window) {
     switch (rotation) {
       case 1:
-        // Turned 90 degrees counter-clockwise: the panel's top-left corner is
-        // the window's bottom-left.
-        return Offset(raw.dy, window.height - raw.dx);
-      case 3:
-        // Turned 90 degrees clockwise: the panel's top-left corner is the
-        // window's top-right.
+        // ROTATION_90: the DRAWN GRAPHICS are turned 90 degrees clockwise, which
+        // is the opposite of the physical turn of the device. Android documents
+        // that exactly - "if the device is rotated 90 degrees counter-clockwise,
+        // to compensate rendering will be rotated by 90 degrees clockwise and
+        // thus the returned value here will be Surface.ROTATION_90" - and it is
+        // the convention that matters here, because what is being undone is the
+        // rotation of the content, not of the hand.
+        //
+        // Content turned clockwise: the panel's top-left corner is the window's
+        // top-right, so the panel's y becomes the window's x measured from the
+        // right edge, and the panel's x becomes the window's y.
         return Offset(window.width - raw.dy, raw.dx);
+      case 3:
+        // ROTATION_270: the graphics are turned 90 degrees counter-clockwise, so
+        // the panel's top-left corner is the window's bottom-left.
+        return Offset(raw.dy, window.height - raw.dx);
       case 2:
         return Offset(window.width - raw.dx, window.height - raw.dy);
       default:

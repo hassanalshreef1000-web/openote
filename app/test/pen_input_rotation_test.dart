@@ -32,16 +32,20 @@ void main() {
   test('the two landscape orientations turn opposite ways', () {
     // The panel's top-left corner is the window's bottom-left when the device is
     // turned one way, and the window's top-right when it is turned the other.
+    // ROTATION_90 is the graphics turned 90 degrees CLOCKWISE (Android says so
+    // in as many words, and the direction that has to be undone is the
+    // graphics', not the hand's), so the panel's top-left corner lands at the
+    // window's top-right.
     expect(const PenInputRotation(1).correct(Offset.zero, window),
-        const Offset(0, 800));
-    expect(const PenInputRotation(3).correct(Offset.zero, window),
         const Offset(1280, 0));
+    expect(const PenInputRotation(3).correct(Offset.zero, window),
+        const Offset(0, 800));
 
     // And the same point, both ways: mirrored, which is exactly why the
-    // direction cannot be guessed.
+    // direction cannot be guessed and has to come from the platform.
     const raw = Offset(100, 1200);
-    expect(const PenInputRotation(1).correct(raw, window), const Offset(1200, 700));
-    expect(const PenInputRotation(3).correct(raw, window), const Offset(80, 100));
+    expect(const PenInputRotation(1).correct(raw, window), const Offset(80, 100));
+    expect(const PenInputRotation(3).correct(raw, window), const Offset(1200, 700));
   });
 
   test('a turn keeps every point of the panel inside the window', () {
