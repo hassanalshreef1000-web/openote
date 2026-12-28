@@ -40,3 +40,82 @@ abstract final class DisplayRotation {
   @visibleForTesting
   static void setForTest(int rotation) => value.value = rotation & 3;
 }
+
+/// **What a pen device says about its own axes.**
+///
+/// An absolute digitizer reports a range per axis, and which rectangle Android
+/// lays that range over is the thing that decides whether the canvas needs a
+/// scale as well as a turn. `xMax - xMin` against `yMax - yMin` is the device's
+/// own aspect; compared with the panel's, it says whether the rectangle the
+/// system used is the panel's natural one (turn only) or something else (turn
+/// and scale).
+///
+/// Read, never written, and it names no account and no content - only the device
+/// and its numbers.
+class PenDeviceInfo {
+  const PenDeviceInfo({
+    required this.name,
+    required this.external,
+    required this.vendor,
+    required this.product,
+    required this.sources,
+    this.xMin,
+    this.xMax,
+    this.xRes,
+    this.yMin,
+    this.yMax,
+    this.yRes,
+  });
+
+  final String name;
+  final bool external;
+  final int vendor;
+  final int product;
+  final int sources;
+  final double? xMin, xMax, xRes, yMin, yMax, yRes;
+
+  /// The device's own extent per axis, null when it reported none.
+  double? get xSpan => (xMin != null && xMax != null) ? xMax! - xMin! : null;
+  double? get ySpan => (yMin != null && yMax != null) ? yMax! - yMin! : null;
+
+  /// One line for the pen test report: everything needed to work out the
+  /// mapping, in the form somebody can paste into a bug report.
+  String get line {
+    String n(double? v) => v == null ? '?' : (v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(3));
+    return 'device: $name (external=$external, vendor=$vendor, product=$product, '
+        'sources=0x${sources.toRadixString(16)}, '
+        'x=${n(xMin)}..${n(xMax)} res ${n(xRes)}, '
+        'y=${n(yMin)}..${n(yMax)} res ${n(yRes)})';
+  }
+
+  static PenDeviceInfo fromMap(Map<Object?, Object?> m) => PenDeviceInfo(
+        name: (m['name'] as String?) ?? 'unknown',
+        external: (m['external'] as bool?) ?? false,
+        vendor: (m['vendor'] as int?) ?? 0,
+        product: (m['product'] as int?) ?? 0,
+        sources: (m['sources'] as int?) ?? 0,
+        xMin: (m['xMin'] as num?)?.toDouble(),
+        xMax: (m['xMax'] as num?)?.toDouble(),
+        xRes: (m['xRes'] as num?)?.toDouble(),
+        yMin: (m['yMin'] as num?)?.toDouble(),
+        yMax: (m['yMax'] as num?)?.toDouble(),
+        yRes: (m['yRes'] as num?)?.toDouble(),
+      );
+}
+
+/// The pen devices the platform knows about.
+///
+/// Empty on every platform without the channel, and on a device with no pen.
+Future<List<PenDeviceInfo>> readPenDevices() async {
+  try {
+    final raw =
+        await DisplayRotation.channel.invokeMethod<List<Object?>>('penDevices');
+    if (raw == null) return const [];
+    return [
+      for (final e in raw)
+        if (e is Map) PenDeviceInfo.fromMap(e.cast<Object?, Object?>()),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}

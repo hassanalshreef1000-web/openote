@@ -30,6 +30,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../canvas/ink_ops.dart';
+import '../core/display_rotation.dart';
 import '../core/pen_buttons.dart';
 import '../l10n/l10n.dart';
 import '../theme/onote_theme.dart';
@@ -108,6 +109,14 @@ class _PenTestDialogState extends State<_PenTestDialog> {
     // Ask the native side whether it is there at all, which is the first
     // thing anybody opening this needs to know.
     PenButtons.probe().then((_) => _refresh());
+    // **What the pen device says about its own axes.** An external tablet's
+    // coordinates land in the wrong place on Android before 14, and whether the
+    // canvas needs a scale as well as a turn depends on the range the device
+    // reports. Asked once, here, because this dialog is what gets pasted into a
+    // bug report.
+    readPenDevices().then((d) {
+      if (mounted) setState(() => _devices = d);
+    });
   }
 
   @override
@@ -192,6 +201,9 @@ class _PenTestDialogState extends State<_PenTestDialog> {
     return 'runner: $where, $heard';
   }
 
+  /// The pen devices the platform reported, and which way the display is turned.
+  List<PenDeviceInfo> _devices = const [];
+
   /// The lines, with runs of identical events collapsed to `x12`.
   List<String> get _lines {
     final out = <String>[];
@@ -216,6 +228,12 @@ class _PenTestDialogState extends State<_PenTestDialog> {
         'Pen and touch test',
         _runnerLine,
         'kinds seen: ${_kinds.map((k) => k.name).join(', ')}',
+        // stays-english: pasted into bug reports, like the rest of this block
+        'display rotation: ${DisplayRotation.value.value}',
+        if (_devices.isEmpty)
+          'pen devices: none reported (no pen attached, or no Android channel)'
+        else
+          ..._devices.map((d) => d.line),
         'button bits seen: 0x${_buttonBits.toRadixString(16)}',
         'last event would: $_verdict',
         '',

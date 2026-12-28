@@ -49,6 +49,44 @@ class MainActivity : FlutterActivity() {
                         val display = windowManager.defaultDisplay
                         result.success(display.rotation)
                     }
+                    // **What the pen device says about itself.**
+                    //
+                    // An external tablet reports its own axes, and which
+                    // rectangle Android lays them over decides whether the
+                    // canvas needs a scale as well as a turn. The ranges are the
+                    // honest source for that: min, max and resolution per axis,
+                    // plus whether Android marks the device external. Read-only,
+                    // and it names no account and no content.
+                    "penDevices" -> {
+                        val im = getSystemService(INPUT_SERVICE)
+                            as android.hardware.input.InputManager
+                        val out = ArrayList<Map<String, Any?>>()
+                        for (id in im.inputDeviceIds) {
+                            val d = im.getInputDevice(id) ?: continue
+                            val src = d.sources
+                            val pen = (src and android.view.InputDevice.SOURCE_STYLUS) != 0 ||
+                                (src and android.view.InputDevice.SOURCE_MOUSE) != 0
+                            if (!pen) continue
+                            val rx = d.getMotionRange(android.view.MotionEvent.AXIS_X, src)
+                            val ry = d.getMotionRange(android.view.MotionEvent.AXIS_Y, src)
+                            out.add(
+                                mapOf(
+                                    "name" to d.name,
+                                    "external" to d.isExternal,
+                                    "vendor" to d.vendorId,
+                                    "product" to d.productId,
+                                    "sources" to src,
+                                    "xMin" to rx?.min?.toDouble(),
+                                    "xMax" to rx?.max?.toDouble(),
+                                    "xRes" to rx?.resolution?.toDouble(),
+                                    "yMin" to ry?.min?.toDouble(),
+                                    "yMax" to ry?.max?.toDouble(),
+                                    "yRes" to ry?.resolution?.toDouble(),
+                                )
+                            )
+                        }
+                        result.success(out)
+                    }
                     else -> result.notImplemented()
                 }
             }
