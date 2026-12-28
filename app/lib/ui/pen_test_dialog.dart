@@ -231,6 +231,7 @@ class _PenTestDialogState extends State<_PenTestDialog> {
         // stays-english: pasted into bug reports, like the rest of this block
         'display rotation: ${DisplayRotation.value.value}',
         if (_devices.isEmpty)
+          // stays-english: pasted into bug reports, like the rest of this block
           'pen devices: none reported (no pen attached, or no Android channel)'
         else
           ..._devices.map((d) => d.line),
