@@ -109,4 +109,91 @@ void main() {
     const r = PenInputRotation(0);
     expect(r.provesUnturned(const Offset(100, 1200), window), isFalse);
   });
+
+  group('the decision, which is what the canvas acts on', () {
+    // A point outside the window: the proof that this device's coordinates were
+    // not turned. And one inside: no proof either way.
+    const outside = Offset(100, 1200);
+    const inside = Offset(100, 300);
+
+    PenPointDecision decide({
+      int rotation = 1,
+      bool forceTurn = false,
+      bool neverTurn = false,
+      bool provedTurned = false,
+      bool provedUnturned = false,
+      Offset raw = inside,
+    }) =>
+        penPointDecision(
+          rotation: rotation,
+          forceTurn: forceTurn,
+          neverTurn: neverTurn,
+          provedTurned: provedTurned,
+          provedUnturned: provedUnturned,
+          raw: raw,
+          window: window,
+        );
+
+    test('PORTRAIT IS THE IDENTITY IN ALL THREE MODES', () {
+      // The one outcome that must never happen: a change to the orientation he
+      // studies in. Rotation 0 keeps every point, whatever the person chose and
+      // whatever evidence is on record - and "Turn it" in portrait is not a turn
+      // of nothing, it is no turn at all.
+      for (final force in [false, true]) {
+        for (final never in [false, true]) {
+          for (final proved in [false, true]) {
+            expect(
+                decide(
+                    rotation: 0,
+                    forceTurn: force,
+                    neverTurn: never,
+                    provedTurned: proved,
+                    provedUnturned: proved,
+                    raw: outside),
+                PenPointDecision.keep,
+                reason: 'rotation 0 turned a point (force=$force never=$never '
+                    'proved=$proved)');
+            expect(
+                decide(
+                    rotation: 2,
+                    forceTurn: force,
+                    neverTurn: never,
+                    provedTurned: proved,
+                    provedUnturned: proved,
+                    raw: outside),
+                PenPointDecision.keep,
+                reason: 'rotation 2 turned a point');
+          }
+        }
+      }
+    });
+
+    test('automatic waits for proof, then turns and stays turned', () {
+      expect(decide(raw: inside), PenPointDecision.keep);
+      expect(decide(raw: outside), PenPointDecision.turn);
+      // Once proved, every later point is turned - including the ones that fall
+      // inside the window and prove nothing on their own.
+      expect(decide(raw: inside, provedUnturned: true), PenPointDecision.turn);
+    });
+
+    test('a device that IS turned is never turned again', () {
+      expect(decide(raw: const Offset(1100, 400)), PenPointDecision.keep);
+      expect(decide(raw: const Offset(1100, 400), provedTurned: true),
+          PenPointDecision.keep);
+      // And proof of turned beats the person forcing a turn: turning a device
+      // that already reports window coordinates would double the error.
+      expect(
+          decide(
+              raw: const Offset(1100, 400), provedTurned: true, forceTurn: true),
+          PenPointDecision.keep);
+    });
+
+    test('the forced answers are what he chose', () {
+      // Turn it: from the very first touch, before any proof.
+      expect(decide(forceTurn: true), PenPointDecision.turn);
+      // Don't turn it: never, even with proof on record.
+      expect(decide(neverTurn: true, provedUnturned: true),
+          PenPointDecision.keep);
+    });
+  });
 }

@@ -299,33 +299,24 @@ class _PageCanvasState extends State<PageCanvas>
       return e.localPosition;
     }
     final rotation = _penRotation;
-    // What the person chose in Settings > Pen and touch. Automatic is the
-    // evidence below; the two forced answers are for a tablet that lands wrong
-    // on the very first stroke and for one that is handled correctly by its own
-    // system, where waiting for proof is not wanted either.
-    switch (app.penTurn) {
-      case PenTurn.off:
-        return e.localPosition;
-      case PenTurn.on:
-        final turned = rotation.correct(e.position, _windowSize);
-        final box = context.findRenderObject();
-        return box is RenderBox ? box.globalToLocal(turned) : e.localPosition;
-      case PenTurn.auto:
-        break;
-    }
-    if (!_penTurned && rotation.provesTurned(e.position, _windowSize)) {
-      // This device is turned correctly (a built-in pen, or any Android 14
-      // device). Nothing to do here, ever.
+    final decision = penPointDecision(
+      rotation: rotation.rotation,
+      // What the person chose in Settings > Pen and touch.
+      forceTurn: app.penTurn == PenTurn.on,
+      neverTurn: app.penTurn == PenTurn.off,
+      provedTurned: _penTurned,
+      provedUnturned: _penUnturned,
+      raw: e.position,
+      window: _windowSize,
+    );
+    // The evidence, remembered so it cannot change its mind mid-stroke.
+    if (rotation.provesTurned(e.position, _windowSize)) {
       _penTurned = true;
       _penUnturned = false;
-      return e.localPosition;
-    }
-    if (!_penUnturned) {
-      if (!rotation.provesUnturned(e.position, _windowSize)) {
-        return e.localPosition;
-      }
+    } else if (rotation.provesUnturned(e.position, _windowSize)) {
       _penUnturned = true;
     }
+    if (decision == PenPointDecision.keep) return e.localPosition;
     final turned = rotation.correct(e.position, _windowSize);
     final box = context.findRenderObject();
     return box is RenderBox ? box.globalToLocal(turned) : e.localPosition;

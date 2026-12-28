@@ -98,3 +98,45 @@ class PenInputRotation {
         turned.dy <= window.height;
   }
 }
+
+/// Whether one pen point is turned, before anything is turned.
+enum PenPointDecision { keep, turn }
+
+/// **The whole decision, in one place, so it can be tested without a canvas.**
+///
+/// The order is the order the reasons matter in:
+///
+///  1. **No rotation in play means keep.** Portrait, and every platform that
+///     reports no rotation, is the identity - whatever the person chose, and
+///     whatever evidence has been seen. This is the rule that protects the
+///     orientation he studies in: "Turn it" in portrait must be the identity,
+///     not a turn of nothing.
+///  2. **A proof that the coordinates WERE turned means keep.** One pen point
+///     beyond the panel's own width settles it, and it settles it for good.
+///  3. **A proof that they were not means turn**, and stays true.
+///  4. **The person's choice decides when there is no proof**: "Turn it" turns
+///     from the first touch, "Don't turn it" never does, Automatic waits for
+///     the evidence above.
+PenPointDecision penPointDecision({
+  required int rotation,
+  required bool forceTurn,
+  required bool neverTurn,
+  required bool provedTurned,
+  required bool provedUnturned,
+  required Offset raw,
+  required Size window,
+}) {
+  final turn = PenInputRotation(rotation);
+  // 1. Portrait, or no rotation reported at all: nothing to turn.
+  if (!turn.turns) return PenPointDecision.keep;
+  // 2. This device's coordinates arrive already turned.
+  if (provedTurned || turn.provesTurned(raw, window)) return PenPointDecision.keep;
+  // 3. This device's coordinates arrive unturned, and here is the proof.
+  if (provedUnturned || turn.provesUnturned(raw, window)) {
+    return PenPointDecision.turn;
+  }
+  // 4. No proof either way: the person's answer, or nothing.
+  if (neverTurn) return PenPointDecision.keep;
+  if (forceTurn) return PenPointDecision.turn;
+  return PenPointDecision.keep;
+}
