@@ -13,12 +13,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
-import '../core/display_rotation.dart';
 import '../core/pen_buttons.dart';
 import '../l10n/l10n.dart';
 import '../model/models.dart';
 import '../core/perf_probe.dart';
-import 'pen_input_rotation.dart';
 import '../state/app_state.dart';
 import '../theme/onote_theme.dart';
 import '../theme/tokens.dart';
@@ -204,8 +202,7 @@ const int _kLassoGrid = 7;
 /// could learn. See `_PageCanvasState._selectionTakes`.
 const double kSelectionOutline = 4;
 
-class _PageCanvasState extends State<PageCanvas>
-    with WidgetsBindingObserver {
+class _PageCanvasState extends State<PageCanvas> {
   Stroke? _wet;
 
   /// Bumped per wet-ink point so ONLY the ink layer repaints (the painter
@@ -264,79 +261,6 @@ class _PageCanvasState extends State<PageCanvas>
   bool get _erasingNow =>
       app.tool == Tool.eraser || app.penErasing || _gestureErase;
 
-  /// **Where the pointer coordinates arrive, and which way the display is
-  /// turned** - what [_local] needs to put a pen tablet's point where the pen
-  /// actually is. See [PenInputRotation] for the whole story.
-  Size _windowSize = Size.zero;
-  PenInputRotation _penRotation = const PenInputRotation(0);
-
-  /// True once a pen point has proved that this device's coordinates were not
-  /// turned by the platform, and false again whenever the orientation changes.
-  bool _penUnturned = false;
-
-  /// True once a pen point has proved the opposite - that they were turned -
-  /// which switches the correction off for good in this orientation.
-  bool _penTurned = false;
-
-  /// **The pen's position, in this canvas's own coordinates.**
-  ///
-  /// Every pointer path reads its position through here. For a finger - which
-  /// the engine delivers already turned into the window's space - and for any
-  /// device whose coordinates the platform turned correctly, this is
-  /// `e.localPosition` and nothing else happens.
-  ///
-  /// For an external pen tablet on an Android that does not turn its
-  /// coordinates, this is where they get turned. The decision comes from the
-  /// coordinates themselves: a turned point cannot be outside the window, so a
-  /// pen point outside it is proof this device's points were not turned - and
-  /// once that is known it stays known until the orientation changes. Turning
-  /// only the points that happen to be outside would draw half a stroke in one
-  /// place and half in another, which is worse than either.
-  Offset _local(PointerEvent e) {
-    if (e.kind != PointerDeviceKind.stylus &&
-        e.kind != PointerDeviceKind.invertedStylus &&
-        e.kind != PointerDeviceKind.mouse) {
-      return e.localPosition;
-    }
-    final rotation = _penRotation;
-    final decision = penPointDecision(
-      rotation: rotation.rotation,
-      // What the person chose in Settings > Pen and touch.
-      forceTurn: app.penTurn == PenTurn.on,
-      neverTurn: app.penTurn == PenTurn.off,
-      provedTurned: _penTurned,
-      provedUnturned: _penUnturned,
-      raw: e.position,
-      window: _windowSize,
-    );
-    // The evidence, remembered so it cannot change its mind mid-stroke.
-    if (rotation.provesTurned(e.position, _windowSize)) {
-      _penTurned = true;
-      _penUnturned = false;
-    } else if (rotation.provesUnturned(e.position, _windowSize)) {
-      _penUnturned = true;
-    }
-    if (decision == PenPointDecision.keep) return e.localPosition;
-    final turned = rotation.correct(e.position, _windowSize);
-    final box = context.findRenderObject();
-    return box is RenderBox ? box.globalToLocal(turned) : e.localPosition;
-  }
-
-  /// The platform's answer changed: a rotation is a different question.
-  void _displayTurned() {
-    _penRotation = PenInputRotation(DisplayRotation.value.value);
-    // A different orientation is a different question.
-    _penUnturned = false;
-    _penTurned = false;
-  }
-
-  @override
-  void didChangeMetrics() {
-    // A rotation is a metrics change; ask again rather than guess from the
-    // aspect, which cannot tell the two landscapes apart.
-    DisplayRotation.refresh();
-  }
-
   /// Remember where the eraser is, for the ring. Null hides it.
   ///
   /// **The ring is drawn where the eraser ACTS**, not where the pointer is.
@@ -382,7 +306,7 @@ class _PageCanvasState extends State<PageCanvas>
       return;
     }
     final next =
-        controller.pageToScreen(controller.screenToPage(_local(e)));
+        controller.pageToScreen(controller.screenToPage(e.localPosition));
     if (_hoverAt.value != next) _hoverAt.value = next;
     _hoverSeenAt = nowMs();
     // One timer for the whole session, not one per sample: a hover arrives at
@@ -673,8 +597,6 @@ class _PageCanvasState extends State<PageCanvas>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    DisplayRotation.value.removeListener(_displayTurned);
     HardwareKeyboard.instance.removeHandler(_noteSpace);
     PenButtons.bits.removeListener(_penBitsChanged);
     _eraserAt.dispose();
@@ -687,10 +609,6 @@ class _PageCanvasState extends State<PageCanvas>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    DisplayRotation.value.addListener(_displayTurned);
-    _displayTurned();
-    DisplayRotation.refresh();
     PenButtons.bits.addListener(_penBitsChanged);
     HardwareKeyboard.instance.addHandler(_noteSpace);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -968,11 +886,11 @@ class _PageCanvasState extends State<PageCanvas>
       side: app.penButton,
     );
     if (_gesturePan) {
-      _panFrom = _local(e);
+      _panFrom = e.localPosition;
       _noteEraser(null); // the ring belongs to the eraser, not to this
       return;
     }
-    final pt = _clampToPagePoint(controller.screenToPage(_local(e)));
+    final pt = _clampToPagePoint(controller.screenToPage(e.localPosition));
     if (app.tool == Tool.eraser || _gestureErase) {
       _eraseAt(pt);
       return;
@@ -1009,7 +927,7 @@ class _PageCanvasState extends State<PageCanvas>
     if (app.holdToErase &&
         e.kind == PointerDeviceKind.stylus &&
         app.inkShape == null) {
-      final at = _local(e);
+      final at = e.localPosition;
       _holdFrom = at;
       _holdTimer = Timer(kHoldToEraseDelay, () => _holdBecameErase(at));
     }
@@ -1056,23 +974,23 @@ class _PageCanvasState extends State<PageCanvas>
   void _inkMove(PointerMoveEvent e) {
     if (_gesturePan) {
       final was = _panFrom;
-      _panFrom = _local(e);
-      if (was != null) controller.panBy(_local(e) - was);
+      _panFrom = e.localPosition;
+      if (was != null) controller.panBy(e.localPosition - was);
       setState(() {});
       return;
     }
     final from = _holdFrom;
-    if (from != null && (_local(e) - from).distance > kHoldToEraseSlop) {
+    if (from != null && (e.localPosition - from).distance > kHoldToEraseSlop) {
       _stopHoldTimer(); // it moved: this is writing, not a held pen
     }
     if (app.tool == Tool.eraser || _gestureErase) {
-      _eraseAt(controller.screenToPage(_local(e)));
+      _eraseAt(controller.screenToPage(e.localPosition));
       return;
     }
     if (_wet == null) return;
     // Repaint-only: grow the stroke and nudge the ink painter. No setState —
     // rebuilding every visible block per point made inking sluggish.
-    final pt = _clampToPagePoint(controller.screenToPage(_local(e)));
+    final pt = _clampToPagePoint(controller.screenToPage(e.localPosition));
     if (_shape != null) {
       _reshapeWet(pt);
     } else {
@@ -1488,14 +1406,14 @@ class _PageCanvasState extends State<PageCanvas>
   void _lassoDown(PointerDownEvent e) {
     app.claimedPointers.remove(e.pointer);
     setState(() => _lasso = [
-          _clampToPagePoint(controller.screenToPage(_local(e)))
+          _clampToPagePoint(controller.screenToPage(e.localPosition))
         ]);
   }
 
   void _lassoMove(PointerMoveEvent e) {
     if (_lasso == null) return;
     setState(() => _lasso!
-        .add(_clampToPagePoint(controller.screenToPage(_local(e)))));
+        .add(_clampToPagePoint(controller.screenToPage(e.localPosition))));
   }
 
   void _lassoUp(PointerUpEvent e) {
@@ -1577,8 +1495,8 @@ class _PageCanvasState extends State<PageCanvas>
   // ── Touch pan/pinch (shared: pen-mode palm rejection & navigation) ──────
 
   void _touchDown(PointerDownEvent e) {
-    _touches[e.pointer] = _local(e);
-    _lastScreen = _local(e);
+    _touches[e.pointer] = e.localPosition;
+    _lastScreen = e.localPosition;
     if (_touches.length == 2) _beginPinch();
   }
 
@@ -1635,12 +1553,12 @@ class _PageCanvasState extends State<PageCanvas>
   }
 
   void _touchMove(PointerMoveEvent e) {
-    _touches[e.pointer] = _local(e);
+    _touches[e.pointer] = e.localPosition;
     if (_touches.length >= 2) {
       _pinchMove();
     } else if (_touches.length == 1) {
-      controller.panBy(_local(e) - _lastScreen);
-      _lastScreen = _local(e);
+      controller.panBy(e.localPosition - _lastScreen);
+      _lastScreen = e.localPosition;
       setState(() {});
     }
   }
@@ -1765,7 +1683,7 @@ class _PageCanvasState extends State<PageCanvas>
     if (_erasingNow || app.editingBlockId != null) return false;
     final rect = _selectionRect();
     if (rect == null) return false;
-    final pagePt = controller.screenToPage(_local(e));
+    final pagePt = controller.screenToPage(e.localPosition);
     // Out by the width of its own outline, in screen pixels at this zoom, so
     // that what grabs is what is drawn.
     if (!rect.inflate(kSelectionOutline / controller.scale).contains(pagePt)) {
@@ -1773,8 +1691,8 @@ class _PageCanvasState extends State<PageCanvas>
       return false;
     }
     _mode = _DragMode.moveSelection;
-    _downScreen = _local(e);
-    _lastScreen = _local(e);
+    _downScreen = e.localPosition;
+    _lastScreen = e.localPosition;
     _downKind = e.kind;
     _moveUndoPushed = false;
     app.setDragging(true);
@@ -1783,8 +1701,8 @@ class _PageCanvasState extends State<PageCanvas>
 
   void _selectDown(PointerDownEvent e) {
     final claimed = app.claimedPointers.remove(e.pointer);
-    _downScreen = _local(e);
-    _lastScreen = _local(e);
+    _downScreen = e.localPosition;
+    _lastScreen = e.localPosition;
     _downKind = e.kind;
     _downOnLocked = false;
 
@@ -1812,7 +1730,7 @@ class _PageCanvasState extends State<PageCanvas>
     // The claim still decides what ONE finger does. It is only overruled by
     // the second one.
     if (e.kind == PointerDeviceKind.touch) {
-      _touches[e.pointer] = _local(e);
+      _touches[e.pointer] = e.localPosition;
       if (_touches.length == 2) {
         _beginPinch();
         _mode = _DragMode.none;
@@ -1821,7 +1739,7 @@ class _PageCanvasState extends State<PageCanvas>
     }
     if (claimed) return; // a block, the title band or the bar owns this one
 
-    final pagePt = controller.screenToPage(_local(e));
+    final pagePt = controller.screenToPage(e.localPosition);
     // **A background layer hands the gesture back.** A locked block — an
     // imported slide — cannot be moved, resized or typed into, so it does not
     // claim its pointers and the press arrives here instead. A slide covers
@@ -1863,35 +1781,35 @@ class _PageCanvasState extends State<PageCanvas>
 
   void _selectMove(PointerMoveEvent e) {
     if (_touches.containsKey(e.pointer)) {
-      _touches[e.pointer] = _local(e);
+      _touches[e.pointer] = e.localPosition;
       // Two or more: the pinch owns the gesture, whoever claimed the press.
       if (_touches.length >= 2) {
         _pinchMove();
         return;
       }
     }
-    final delta = _local(e) - _lastScreen;
-    _lastScreen = _local(e);
+    final delta = e.localPosition - _lastScreen;
+    _lastScreen = e.localPosition;
     switch (_mode) {
       case _DragMode.pan:
         controller.panBy(delta);
         setState(() {});
       case _DragMode.pending:
-        if ((_local(e) - _downScreen).distance > 5) {
+        if ((e.localPosition - _downScreen).distance > 5) {
           if (_downKind == PointerDeviceKind.touch) {
             // A finger drag on empty page pans (see _downKind). The distance
             // already travelled is applied too, so the page doesn't hiccup
             // by the 5px it took to decide.
             _mode = _DragMode.pan;
-            controller.panBy(_local(e) - _downScreen);
+            controller.panBy(e.localPosition - _downScreen);
           } else {
             _mode = _DragMode.marquee;
-            _marqueeEndPage = controller.screenToPage(_local(e));
+            _marqueeEndPage = controller.screenToPage(e.localPosition);
           }
           setState(() {});
         }
       case _DragMode.marquee:
-        _marqueeEndPage = controller.screenToPage(_local(e));
+        _marqueeEndPage = controller.screenToPage(e.localPosition);
         setState(() {});
       case _DragMode.moveSelection:
         if (!_moveUndoPushed) {
@@ -1940,7 +1858,7 @@ class _PageCanvasState extends State<PageCanvas>
     _mode = _DragMode.none;
     switch (mode) {
       case _DragMode.pending:
-        final pagePt = controller.screenToPage(_local(e));
+        final pagePt = controller.screenToPage(e.localPosition);
         if (app.tool == Tool.text) {
           // Text tool: always create. Deliberately chosen, so it lands where
           // it was pointed — including on a slide being annotated, which is
@@ -2343,7 +2261,7 @@ class _PageCanvasState extends State<PageCanvas>
       final shift = HardwareKeyboard.instance.isShiftPressed;
       if (ctrl) {
         controller.zoomAt(
-            _local(e), e.scrollDelta.dy > 0 ? 1 / 1.1 : 1.1);
+            e.localPosition, e.scrollDelta.dy > 0 ? 1 / 1.1 : 1.1);
       } else if (shift) {
         // Shift+wheel → horizontal scroll (a mouse's vertical wheel drives X).
         controller.panBy(Offset(-e.scrollDelta.dy - e.scrollDelta.dx, 0));
@@ -2370,8 +2288,6 @@ class _PageCanvasState extends State<PageCanvas>
       MediaQuery.withNoTextScaling(child: Builder(builder: _buildCanvas));
 
   Widget _buildCanvas(BuildContext context) {
-    // What [_local] measures a pen tablet's coordinates against.
-    _windowSize = MediaQuery.sizeOf(context);
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final surfaces = theme.surfaces;
@@ -2812,13 +2728,13 @@ class _PageCanvasState extends State<PageCanvas>
         // The ring follows a hovering pen or mouse, not only a press: an
         // eraser you can see the reach of BEFORE it touches is the point of
         // drawing it at all.
-        onPointerHover: (e) => _noteEraser(_local(e)),
+        onPointerHover: (e) => _noteEraser(e.localPosition),
         onPointerDown: (e) {
           // The scroll bar claims its pointers; the pen must not draw a
           // stroke behind it.
           final inkClaimed = app.claimedPointers.remove(e.pointer);
           _noteStylus(e);
-          _noteEraser(_local(e));
+          _noteEraser(e.localPosition);
           // **A second finger is navigation** whatever is in your hand, and
           // whatever claimed the first one — see the note in [_selectDown].
           // Checked before the claim, so a pinch with a finger on a box is
@@ -2850,7 +2766,7 @@ class _PageCanvasState extends State<PageCanvas>
         },
         onPointerMove: (e) {
           _noteStylus(e);
-          _noteEraser(_local(e));
+          _noteEraser(e.localPosition);
           // The selection took this gesture at the down event; the drag that
           // moves it is the select-mode one, unchanged.
           if (_mode == _DragMode.moveSelection) {
@@ -3073,7 +2989,7 @@ class _PageCanvasState extends State<PageCanvas>
       // Hover is how a pen announces its approach; see _stylusProximity.
       onPointerHover: (e) {
         _stylusProximity(e);
-        _noteEraser(_local(e));
+        _noteEraser(e.localPosition);
         _noteHover(e);
       },
       // A nib on the page is not hovering: the ring goes the moment the stroke
@@ -3120,7 +3036,7 @@ class _PageCanvasState extends State<PageCanvas>
         // 1.0 throughout and is unaffected: the target then equals the
         // current scale and `zoomTo` has nothing to change.
         if (e.scale > 0) {
-          controller.zoomTo(_local(e), _pzBaseScale * e.scale);
+          controller.zoomTo(e.localPosition, _pzBaseScale * e.scale);
         }
         if (e.panDelta != Offset.zero) controller.panBy(e.panDelta);
         setState(() {});
@@ -3132,8 +3048,8 @@ class _PageCanvasState extends State<PageCanvas>
         // The ring goes with the pointer that owns it. A `Listener` has no
         // exit event; the region that sets the cursor is the one that knows
         // when the pointer has left.
-        onEnter: (e) => controller.pointer = _local(e),
-        onHover: (e) => controller.pointer = _local(e),
+        onEnter: (e) => controller.pointer = e.localPosition,
+        onHover: (e) => controller.pointer = e.localPosition,
         onExit: (_) {
           controller.pointer = null;
           _noteEraser(null);

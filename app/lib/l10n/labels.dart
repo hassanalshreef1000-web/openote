@@ -25,7 +25,7 @@ import '../model/tags.dart';
 import '../store/repository.dart' show WriteProblem, WriteProblemKind;
 import '../canvas/ink_shapes.dart' show InkShape;
 import '../state/app_state.dart'
-    show BarDock, EraserMode, PenTurn, SidePanelKind, TouchDrawing;
+    show BarDock, EraserMode, SidePanelKind, TouchDrawing;
 import 'l10n.dart';
 
 extension TagKindLabel on TagKind {
@@ -61,15 +61,6 @@ extension TouchDrawingLabel on TouchDrawing {
 
   /// What the choice means, where the name alone does not say it.
   String? tip(L l) => this == TouchDrawing.auto ? l.touchDrawAutoTip : null;
-}
-
-/// A pen tablet's coordinate turn, in words.
-extension PenTurnLabel on PenTurn {
-  String label(L l) => switch (this) {
-        PenTurn.auto => l.penTurnAuto,
-        PenTurn.on => l.penTurnOn,
-        PenTurn.off => l.penTurnOff,
-      };
 }
 
 /// A side panel's name: what its header and the button that opens it both

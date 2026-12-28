@@ -1554,18 +1554,6 @@ class LPt extends L {
   String get touchDrawAuto => 'Automático';
 
   @override
-  String get penTurn => 'Tablet com caneta por USB';
-
-  @override
-  String get penTurnAuto => 'Automático';
-
-  @override
-  String get penTurnOff => "Não rodar";
-
-  @override
-  String get penTurnOn => 'Rodar';
-
-  @override
   String get touchDrawNever => 'Nunca';
 
   @override

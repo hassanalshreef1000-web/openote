@@ -1485,18 +1485,6 @@ class LZh extends L {
   String get touchDrawAuto => '自动';
 
   @override
-  String get penTurn => 'USB 数位板';
-
-  @override
-  String get penTurnAuto => '自动';
-
-  @override
-  String get penTurnOff => "不旋转";
-
-  @override
-  String get penTurnOn => '旋转';
-
-  @override
   String get touchDrawNever => '从不';
 
   @override

@@ -6,6 +6,9 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import android.os.Build
+import android.view.InputDevice
+import android.view.MotionEvent
 import io.flutter.plugin.common.MethodChannel
 
 /**
@@ -28,6 +31,109 @@ class MainActivity : FlutterActivity() {
     private val saveRequest = 4712
     private var pendingSave: MethodChannel.Result? = null
     private var pendingSaveBytes: ByteArray? = null
+
+    // **Pen points turned before anything else sees them.**
+    //
+    // See [PenInputTransform] for why this has to happen here rather than in the
+    // canvas: a point outside the window is dropped by the framework before app
+    // code runs, so correcting what the canvas receives can only move the dead
+    // region, not remove it. This runs before dispatch, so a pen-down anywhere on
+    // the panel arrives as an ordinary in-window event.
+    //
+    // Portrait is left alone entirely - the transform only runs in landscape, so
+    // the orientation he studies in cannot be affected by any of this.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val turned = penEvent(ev) ?: return super.dispatchTouchEvent(ev)
+        try {
+            return super.dispatchTouchEvent(turned)
+        } finally {
+            turned.recycle()
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val turned = penEvent(ev) ?: return super.dispatchGenericMotionEvent(ev)
+        try {
+            return super.dispatchGenericMotionEvent(turned)
+        } finally {
+            turned.recycle()
+        }
+    }
+
+    /** A turned copy of [ev], or null when this event needs no turning. */
+    private fun penEvent(ev: MotionEvent): MotionEvent? {
+        if (ev.pointerCount != 1) return null
+        // Pen and pen-like only. A finger is rotated by the platform already, and
+        // turning it would break pinch and pan.
+        val tool = ev.getToolType(0)
+        val penTool = tool == MotionEvent.TOOL_TYPE_STYLUS ||
+            tool == MotionEvent.TOOL_TYPE_ERASER
+        val penSource =
+            (ev.source and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS ||
+                (ev.source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
+        if (!penTool && !penSource) return null
+
+        @Suppress("DEPRECATION")
+        val rotation = windowManager.defaultDisplay.rotation
+        if (!PenInputTransform.turnNeeded(rotation)) return null
+
+        val view = flutterView ?: return null
+        val w = view.width.toFloat()
+        val h = view.height.toFloat()
+        // Landscape only, and only when the view has a size.
+        if (w <= 0f || h <= 0f || w <= h) return null
+
+        val x = ev.getX(0)
+        val y = ev.getY(0)
+        // Belt and braces: a device the platform marks external is turned, and one
+        // it cannot describe (before API 29) is turned when its coordinates prove
+        // they were not - a turned point cannot fall outside the window.
+        val external = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ev.device?.isExternal == true
+        if (!external && !PenInputTransform.provesUnturned(x, y, w, h)) return null
+
+        val span = spans(ev, h, w)
+        val out = PenInputTransform.apply(rotation, x, y, span[0], span[1], w, h)
+        if (out[0] == x && out[1] == y) return null
+
+        val props = Array(1) { MotionEvent.PointerProperties() }
+        ev.getPointerProperties(0, props[0])
+        val coords = Array(1) { MotionEvent.PointerCoords() }
+        ev.getPointerCoords(0, coords[0])
+        coords[0].x = out[0]
+        coords[0].y = out[1]
+        return MotionEvent.obtain(
+            ev.downTime, ev.eventTime, ev.action, 1, props, coords,
+            ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision,
+            ev.deviceId, ev.edgeFlags, ev.source, ev.flags,
+        )
+    }
+
+    /**
+     * The rectangle the incoming coordinates span, in the units they arrive in.
+     *
+     * The platform rescales an orientation-unaware device's range onto the panel's
+     * PORTRAIT rectangle, so that is the default: in landscape, width = the view's
+     * height and height = the view's width.
+     *
+     * If the device reports a range that is plausibly in pixels and smaller than
+     * that rectangle, the pen is not reaching the panel's own edge and the range is
+     * used instead - which stretches what the pen can reach across the full width
+     * rather than leaving a dead strip. A range in the device's own units (0..32767
+     * and the like) says nothing about pixels, and using it would shrink the
+     * mapping, so it is ignored.
+     */
+    private fun spans(ev: MotionEvent, portraitWidth: Float, portraitHeight: Float): FloatArray {
+        val plain = floatArrayOf(portraitWidth, portraitHeight)
+        val d = ev.device ?: return plain
+        val rx = d.getMotionRange(MotionEvent.AXIS_X, ev.source) ?: return plain
+        val ry = d.getMotionRange(MotionEvent.AXIS_Y, ev.source) ?: return plain
+        val sx = rx.max - rx.min
+        val sy = ry.max - ry.min
+        val pixels = sx > 0f && sy > 0f &&
+            sx <= portraitWidth * 2f && sy <= portraitHeight * 2f
+        return if (pixels) floatArrayOf(sx, sy) else plain
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

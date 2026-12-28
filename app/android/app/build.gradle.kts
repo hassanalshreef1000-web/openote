@@ -73,3 +73,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The pen-input transform is pure arithmetic with no Android types, so its
+    // tests run on the JVM: `./gradlew testDebugUnitTest` in app/android, and the
+    // Android workflow runs it before it builds the APK.
+    testImplementation("junit:junit:4.13.2")
+}

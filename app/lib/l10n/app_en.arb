@@ -1655,22 +1655,6 @@
   "@penButtonSelect": {
     "description": "Option: the pen side button switches to the selection tool."
   },
-  "penTurn": "Pen tablet over USB",
-  "@penTurn": {
-    "description": "Setting row: an external drawing tablet connected by USB or Bluetooth. This row fixes its pen landing in the wrong place in landscape."
-  },
-  "penTurnAuto": "Automatic",
-  "@penTurnAuto": {
-    "description": "Option: turn the tablet's coordinates only when they prove the system did not turn them. Shown in a small dropdown, so keep it to one word if the language allows."
-  },
-  "penTurnOff": "Don't turn it",
-  "@penTurnOff": {
-    "description": "Option: never change the tablet's coordinates. Shown in a small dropdown."
-  },
-  "penTurnOn": "Turn it",
-  "@penTurnOn": {
-    "description": "Option: always turn the tablet's coordinates, for a tablet that lands in the wrong place in landscape and whose system never turns them. Shown in a small dropdown."
-  },
   "settingsAbout": "About",
   "@settingsAbout": {
     "description": "Section heading."

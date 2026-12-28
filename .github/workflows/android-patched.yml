@@ -85,6 +85,16 @@ jobs:
       # the same reason it did: this is a test build, and
       # `docs/planning/android.md` records that it has to change before a
       # release.
+      # The pen-input transform runs before Flutter sees a pointer, so it is Kotlin
+      # and its tests are JVM tests. They are the only thing that can catch a turn
+      # applied the wrong way, and a wrong turn puts the ink mirrored about the
+      # centre line - plausible at a glance and useless. Run before the build, so a
+      # broken transform cannot produce an APK.
+      - name: Test the pen-input transform
+        run: |
+          cd app/android
+          ./gradlew testDebugUnitTest --console=plain
+
       - name: Build the APK (debug, arm64)
         # Verbose on purpose while this job is new: the whole Gradle invocation
         # and its output, so a failure names a task and a version instead of one
