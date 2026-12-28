@@ -11,16 +11,18 @@ import org.junit.Test
  * These are the cases that go wrong quietly. Portrait must be the identity, or
  * the orientation he studies in changes with a build he asked for landscape only.
  * y must not move, or the ink comes off the pen vertically while x is being
- * fixed. And the scale has to be the one the display's own shape implies, not a
- * number typed in: a scale that is too big puts the ink to the right of the pen,
- * which is exactly the build he rejected.
+ * fixed. And the scale has to be the measured one, not a rounded guess: a scale
+ * that is too big puts the ink to the right of the pen, which is the build he
+ * rejected, and one that is too small leaves the right of the page out of reach,
+ * which is the fault this is meant to end.
  */
 class PenInputTransformTest {
 
-    // His tablet: a 2000x1200 panel, so in landscape the window is 2000 wide and
-    // the rectangle an unassociated digitizer is laid over is 1200 wide.
+    // His tablet: a 2000x1200 panel, so in landscape the window is 2000 wide, the
+    // display's short side is 1200, and the pen stops at about two thirds.
     private val windowWidth = 2000f
     private val naturalWidth = 1200f
+    private val deviceUnits = 20000f
 
     @Test
     fun `portrait is not touched`() {
@@ -37,66 +39,82 @@ class PenInputTransformTest {
     }
 
     @Test
-    fun `the reach comes from the display, not from a typed-in number`() {
-        // Two thirds is what he measured, and the panel's own shape says the
-        // same thing to within a measurement's accuracy. The computed answer
-        // wins, because it is right for any tablet rather than for his.
-        assertEquals(0.6f, PenInputTransform.reachFraction(naturalWidth, windowWidth), 0.0001f)
-        // A wider window, a narrower panel: the fraction follows the display.
-        assertEquals(0.5f, PenInputTransform.reachFraction(1000f, 2000f), 0.0001f)
-    }
-
-    @Test
-    fun `with nothing to compute it falls back to the measured two thirds`() {
+    fun `a range in the device's own units falls back to the measured reach`() {
+        // What his tablet actually reports: tens of thousands, which says nothing
+        // about pixels. Two thirds is the measurement, and it is the answer.
         assertEquals(
             2f / 3f,
-            PenInputTransform.reachFraction(null, windowWidth),
+            PenInputTransform.reachFraction(deviceUnits, naturalWidth, windowWidth),
             0.0001f,
         )
+        // No device to ask at all: the same answer.
         assertEquals(
             2f / 3f,
-            PenInputTransform.reachFraction(0f, windowWidth),
+            PenInputTransform.reachFraction(null, naturalWidth, windowWidth),
             0.0001f,
         )
     }
 
     @Test
-    fun `a display that already fills the window leaves the point alone`() {
-        // No gap to close: stretching here would move the ink off the pen.
-        assertEquals(1f, PenInputTransform.reachFraction(windowWidth, windowWidth), 0.0001f)
-        assertEquals(1f, PenInputTransform.reachFraction(1900f, windowWidth), 0.0001f)
-        // A window that is not what this code believes it is - split screen, a
-        // desktop-mode window - is left alone rather than guessed at.
-        assertEquals(1f, PenInputTransform.reachFraction(400f, windowWidth), 0.0001f)
+    fun `a range the window's own width covers needs no stretch`() {
+        // The device reaches the whole width already: stretching here would move
+        // the ink off the pen for nothing.
+        assertEquals(
+            1f,
+            PenInputTransform.reachFraction(windowWidth, naturalWidth, windowWidth),
+            0.0001f,
+        )
+        assertEquals(
+            1f,
+            PenInputTransform.reachFraction(windowWidth * 1.05f, naturalWidth, windowWidth),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun `a range in the display's pixels is arithmetic, not a constant`() {
+        // A device that reports 1200 is reporting in the display's own pixels, and
+        // the platform maps those one for one: how far it reaches follows from the
+        // panel's shape rather than from anything measured on one tablet.
+        assertEquals(
+            0.6f,
+            PenInputTransform.reachFraction(naturalWidth, naturalWidth, windowWidth),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun `a window that is not what this code believes is left alone`() {
+        // A split screen or a desktop-mode window: the fraction it implies is not
+        // a pen falling short of the edge, so it is not guessed at.
+        assertEquals(1f, PenInputTransform.reachFraction(400f, 400f, windowWidth), 0.0001f)
+        assertEquals(1f, PenInputTransform.reachFraction(1900f, 1900f, windowWidth), 0.0001f)
     }
 
     @Test
     fun `the pen's own reach becomes the whole width`() {
-        val reach = PenInputTransform.reachFraction(naturalWidth, windowWidth)
+        val reach = PenInputTransform.reachFraction(deviceUnits, naturalWidth, windowWidth)
+        val reachX = reach * windowWidth
         // The left edge stays at the left edge, and the rightmost point the pen
         // can produce lands on the window's right edge. That is the whole fix:
         // the right of the page stops being unreachable.
         assertEquals(0f, PenInputTransform.stretchX(0f, windowWidth, reach), 0.001f)
-        assertEquals(
-            windowWidth,
-            PenInputTransform.stretchX(naturalWidth, windowWidth, reach),
-            0.001f,
-        )
+        assertEquals(windowWidth, PenInputTransform.stretchX(reachX, windowWidth, reach), 0.001f)
         // Halfway along the pen's travel is halfway across the screen.
         assertEquals(
             windowWidth / 2f,
-            PenInputTransform.stretchX(naturalWidth / 2f, windowWidth, reach),
+            PenInputTransform.stretchX(reachX / 2f, windowWidth, reach),
             0.001f,
         )
     }
 
     @Test
     fun `a point beyond the reach stops at the edge instead of leaving the window`() {
-        // The platform can deliver a sample past the reach - the pen's own edge
-        // is not exactly where the report says. Such a point must land on the
-        // edge, never outside the window, where the framework would drop it and
-        // the stroke would end early.
-        val reach = PenInputTransform.reachFraction(naturalWidth, windowWidth)
+        // The platform can deliver a sample past the reach - the pen's own edge is
+        // not exactly where the measurement says. Such a point must land on the
+        // edge, never outside the window, where the framework would drop it and the
+        // stroke would end early.
+        val reach = PenInputTransform.reachFraction(deviceUnits, naturalWidth, windowWidth)
         assertEquals(windowWidth, PenInputTransform.stretchX(1500f, windowWidth, reach), 0.001f)
         assertEquals(0f, PenInputTransform.stretchX(-10f, windowWidth, reach), 0.001f)
     }
@@ -105,16 +123,17 @@ class PenInputTransformTest {
     fun `no reach and no window are the identity`() {
         assertEquals(123f, PenInputTransform.stretchX(123f, windowWidth, 0f), 0.001f)
         assertEquals(123f, PenInputTransform.stretchX(123f, windowWidth, 1f), 0.001f)
-        assertEquals(123f, PenInputTransform.stretchX(123f, 0f, 0.6f), 0.001f)
+        assertEquals(123f, PenInputTransform.stretchX(123f, 0f, 2f / 3f), 0.001f)
     }
 
     @Test
     fun `the scale is the inverse of the reach, and nothing else`() {
-        // One number for the report and for anybody re-measuring: his tablet
-        // needs x multiplied by 1.667 to fill a 2000-wide window from a 1200-wide
-        // rectangle.
-        val reach = PenInputTransform.reachFraction(naturalWidth, windowWidth)
-        assertEquals(1.6667f, 1f / reach, 0.001f)
-        assertEquals(1200f * 1.6667f, PenInputTransform.stretchX(1200f, windowWidth, reach), 0.01f)
+        // One number for the report and for anybody re-measuring: two thirds of a
+        // 2000-wide window means x is multiplied by 1.5.
+        val reach = PenInputTransform.reachFraction(deviceUnits, naturalWidth, windowWidth)
+        assertEquals(1.5f, 1f / reach, 0.001f)
+        assertEquals(1333.33f, reach * windowWidth, 0.01f)
+        // And the scale is applied to x alone: the function has no y to move.
+        assertEquals(200f, PenInputTransform.stretchX(133.33f, windowWidth, reach), 0.5f)
     }
 }

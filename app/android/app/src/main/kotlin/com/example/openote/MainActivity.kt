@@ -115,7 +115,11 @@ class MainActivity : FlutterActivity() {
         // Landscape only, and only when the view has a size.
         if (w <= 0f || h <= 0f || w <= h) return null
 
-        val reach = PenInputTransform.reachFraction(naturalWidthPx(), w)
+        val reach = PenInputTransform.reachFraction(
+            reportedSpanX = axisX.max - axisX.min,
+            naturalWidth = naturalWidthPx(),
+            windowWidth = w,
+        )
         val x = ev.getX(0)
         val outX = PenInputTransform.stretchX(x, w, reach)
         if (outX == x) return null
@@ -185,6 +189,26 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
+     * The x range the first external pen device reports, in its own units, or null
+     * when there is none to ask. This is what the readout prints and what
+     * [PenInputTransform.reachFraction] reads when the number happens to be in
+     * pixels.
+     */
+    private fun penDeviceAxisX(): Float? {
+        val im = getSystemService(INPUT_SERVICE) as android.hardware.input.InputManager
+        for (id in im.inputDeviceIds) {
+            val d = im.getInputDevice(id) ?: continue
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !d.isExternal) continue
+            val pen = (d.sources and android.view.InputDevice.SOURCE_STYLUS) != 0 ||
+                (d.sources and android.view.InputDevice.SOURCE_MOUSE) != 0
+            if (!pen) continue
+            val r = d.getMotionRange(MotionEvent.AXIS_X) ?: continue
+            if (r.max - r.min > 1f) return r.max - r.min
+        }
+        return null
+    }
+
+    /**
      * **One pointer on the screen, not two.**
      *
      * Samsung draws no system cursor for an external tablet over OTG, so the app
@@ -240,7 +264,12 @@ class MainActivity : FlutterActivity() {
                         val w = window?.decorView?.width?.toFloat() ?: 0f
                         val h = window?.decorView?.height?.toFloat() ?: 0f
                         val natural = naturalWidthPx()
-                        val reach = PenInputTransform.reachFraction(natural, w)
+                        val penAxis = penDeviceAxisX()
+                        val reach = PenInputTransform.reachFraction(
+                            reportedSpanX = penAxis,
+                            naturalWidth = natural,
+                            windowWidth = w,
+                        )
                         result.success(
                             mapOf<String, Any?>(
                                 "enabled" to penStretch,
@@ -248,6 +277,7 @@ class MainActivity : FlutterActivity() {
                                 "windowWidth" to w,
                                 "windowHeight" to h,
                                 "naturalWidth" to natural,
+                                "penSpanX" to penAxis,
                                 "reach" to reach,
                                 "stretch" to (if (reach > 0f) 1f / reach else 1f),
                             )

@@ -67,26 +67,48 @@ object PenInputTransform {
     /**
      * How much of [windowWidth] the pen can reach, as a fraction of it.
      *
-     * [naturalWidth] is the display's short side: the width of the rectangle the
-     * platform maps a digitizer it cannot associate with a display onto. That is
-     * the computed answer whenever it leaves a gap worth closing.
+     * Three answers, in order of how much is known:
      *
-     * A fraction of 1 means there is nothing to stretch - the pen already has the
-     * whole width. Anything under 0.4 is not a pen that falls short of the edge,
-     * it is a window that is not what this code believes it is (a split screen, a
-     * desktop-mode window), and guessing there would move the ink off the pen for
-     * no reason, so that case is left alone too.
+     * 1. **The device reports a range the window's own width covers.** Then it
+     *    reaches the whole width already and nothing is stretched.
+     * 2. **The device reports a range as wide as the display's short side.** Then
+     *    the platform is mapping its own pixels one for one, and how far it
+     *    reaches is arithmetic: that side over the window's width.
+     * 3. **Anything else**, which is the usual case: an external digitizer reports
+     *    its range in its own units (tens of thousands), and nothing in that
+     *    number says which part of it the pen can physically produce. Then the
+     *    measured [measured] is the answer, and the pen test prints the reported
+     *    range so the next report can settle it.
+     *
+     * A fraction of 1 means there is nothing to stretch. Anything under 0.4 is not
+     * a pen that falls short of the edge, it is a window that is not what this
+     * code believes it is (a split screen, a desktop-mode window), and guessing
+     * there would move the ink off the pen for no reason, so that case is left
+     * alone too.
      */
     fun reachFraction(
+        reportedSpanX: Float?,
         naturalWidth: Float?,
         windowWidth: Float,
         measured: Float = MEASURED_REACH,
     ): Float {
         if (windowWidth <= 0f) return 1f
-        if (naturalWidth == null || naturalWidth <= 0f) return measured
-        val f = naturalWidth / windowWidth
-        return if (f >= 0.4f && f <= 0.95f) f else 1f
+        val span = reportedSpanX
+        if (span != null && span > 0f && near(span, windowWidth)) return 1f
+        if (span != null && span > 0f && naturalWidth != null && naturalWidth > 0f &&
+            near(span, naturalWidth)
+        ) {
+            val f = naturalWidth / windowWidth
+            if (sane(f)) return f
+        }
+        return if (sane(measured)) measured else 1f
     }
+
+    /** Within a tenth: a device's range against a rectangle, to the nearest pixel. */
+    private fun near(a: Float, b: Float): Boolean = kotlin.math.abs(a - b) <= b * 0.1f
+
+    /** A fraction that describes a pen falling short of the edge, and not a mistake. */
+    private fun sane(f: Float): Boolean = f >= 0.4f && f <= 0.95f
 
     /**
      * One x, stretched so [reach] of the window's width becomes all of it.

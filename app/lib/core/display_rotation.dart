@@ -136,6 +136,7 @@ class PenReach {
     required this.windowWidth,
     required this.windowHeight,
     required this.naturalWidth,
+    required this.penSpanX,
     required this.reach,
     required this.stretch,
   });
@@ -154,6 +155,11 @@ class PenReach {
   /// then the native side uses its measured fallback.
   final double? naturalWidth;
 
+  /// The x range the pen device itself reports, in its own units. Tens of
+  /// thousands means device units, which say nothing about pixels; a number near
+  /// the window's width means the device works in the display's pixels.
+  final double? penSpanX;
+
   final double reach;
   final double stretch;
 
@@ -166,6 +172,7 @@ class PenReach {
       windowWidth: (map['windowWidth'] as num?)?.toDouble() ?? 0,
       windowHeight: (map['windowHeight'] as num?)?.toDouble() ?? 0,
       naturalWidth: (map['naturalWidth'] as num?)?.toDouble(),
+      penSpanX: (map['penSpanX'] as num?)?.toDouble(),
       reach: (map['reach'] as num?)?.toDouble() ?? 1,
       stretch: (map['stretch'] as num?)?.toDouble() ?? 1,
     );

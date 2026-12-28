@@ -250,6 +250,7 @@ class _PenTestDialogState extends State<_PenTestDialog> {
           'pen stretch: ${_reach!.enabled ? 'on' : 'off'}, rotation ${_reach!.rotation}, '
               'window ${_reach!.windowWidth.round()}x${_reach!.windowHeight.round()}, '
               'display short side ${_reach!.naturalWidth?.round() ?? 0}, '
+              'device x range ${_reach!.penSpanX?.round() ?? 0}, '
               'reach ${_reach!.reach.toStringAsFixed(3)} of the width, '
               'x scaled by ${_reach!.stretch.toStringAsFixed(3)}',
         'button bits seen: 0x${_buttonBits.toRadixString(16)}',
