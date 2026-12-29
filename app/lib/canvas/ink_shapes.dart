@@ -215,3 +215,35 @@ List<Offset> densify(List<Offset> pts,
   }
   return out;
 }
+
+/// **Is this pointer sample worth a point in the stroke?**
+///
+/// A pen tablet reports 200 or more samples a second, and a bridged one can
+/// report several times what a finger did. At writing speed most of those
+/// samples land a fraction of a screen pixel from the one before, where they
+/// change no pixel on the page but do cost a point in the stroke, a slice of
+/// the outline solve, and bytes in the save.
+///
+/// The threshold is in SCREEN pixels divided by the zoom, so "cannot be seen"
+/// means the same thing at every zoom. The first point of a stroke is always
+/// kept, and so is a sample whose pressure moved by [kMinSamplePressure]: the
+/// pressure is the line's width, and a step in it is visible even when the
+/// position is not.
+const double kMinSamplePx = 0.5;
+
+/// A pressure change this large is kept even when the pen barely moved.
+const double kMinSamplePressure = 0.08;
+
+bool keepSample({
+  required bool hasPoints,
+  required double dx,
+  required double dy,
+  required double scale,
+  required double pressure,
+  required double lastPressure,
+}) {
+  if (!hasPoints) return true;
+  if ((pressure - lastPressure).abs() >= kMinSamplePressure) return true;
+  final step = kMinSamplePx / (scale <= 0 ? 1.0 : scale);
+  return dx * dx + dy * dy >= step * step;
+}

@@ -1086,19 +1086,39 @@ class _PageCanvasState extends State<PageCanvas> {
     }
   }
 
+  /// The pressure a sample reports, on the 0..1 scale a stroke stores.
+  static double _pressureOf(PointerEvent e) =>
+      e.pressure.isFinite && e.pressureMax > 0
+          ? (e.pressure / e.pressureMax).clamp(0.0, 1.0)
+          : 0.5;
+
   Offset _clampToPagePoint(Offset p) =>
       Offset(math.max(0, p.dx), math.max(0, p.dy));
 
   void _addPoint(PointerEvent e, Offset pagePt) {
     final w = _wet!;
+    // **A sample the screen could not show.** A bridged pen tablet reports 200+
+    // samples a second; at writing speed most of them land a fraction of a
+    // screen pixel from the last, and each one costs a point in the stroke, a
+    // slice of the outline solve, and bytes in the save. Dropped unless the
+    // pressure moved, because pressure is the line's width and a change in it
+    // is visible.
+    if (!keepSample(
+      hasPoints: w.x.isNotEmpty,
+      dx: pagePt.dx - (w.x.isEmpty ? 0 : w.x.last),
+      dy: pagePt.dy - (w.y.isEmpty ? 0 : w.y.last),
+      scale: controller.scale,
+      pressure: _pressureOf(e),
+      lastPressure: w.p.isEmpty ? 0.5 : w.p.last,
+    )) {
+      return;
+    }
     // Diagnostic only, on the probe's own clock: how long this point waited to
     // be drawn. See [PerfProbe.sample].
     PerfProbe.sample();
     w.x.add(pagePt.dx);
     w.y.add(pagePt.dy);
-    w.p.add(e.pressure.isFinite && e.pressureMax > 0
-        ? (e.pressure / e.pressureMax).clamp(0.0, 1.0)
-        : 0.5);
+    w.p.add(_pressureOf(e));
     w.t.add(nowMs() - w.strokeStart);
     // **Bake here, not while painting.** The part of the stroke that has
     // settled gets its own layer, and a layer cannot be told it is out of date
@@ -1125,6 +1145,20 @@ class _PageCanvasState extends State<PageCanvas> {
     final w = _wet;
     final wasShape = _shape != null;
     _shape = null;
+    // **Where the pen actually stopped.** Sub-pixel samples are dropped on the
+    // way (see [keepSample]), and the last of them is the one that says where
+    // the stroke ends, so it is added here whatever its distance.
+    if (w != null && !wasShape && w.x.isNotEmpty) {
+      final at = _clampToPagePoint(controller.screenToPage(e.localPosition));
+      if (at.dx != w.x.last || at.dy != w.y.last) {
+        PerfProbe.sample();
+        w.x.add(at.dx);
+        w.y.add(at.dy);
+        w.p.add(_pressureOf(e));
+        w.t.add(nowMs() - w.strokeStart);
+        InkPainter.cacheFor(w).bake(w);
+      }
+    }
     if (w == null || w.x.length < 2) {
       setState(() => _wet = null);
       return;
