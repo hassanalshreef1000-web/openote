@@ -12932,6 +12932,57 @@ class AppState extends ChangeNotifier
     _redo.clear();
   }
 
+  /// **A block was just added, recorded as the block and not the page.**
+  ///
+  /// Reported: *"Openote lags when he makes strokes, more and more as he
+  /// writes, until he has to delete his notes or his writing to make drawing
+  /// smooth again."* Every pen lift committed a stroke and then took
+  /// [pushUndo], whose [_snapshot] is a `jsonEncode` of the WHOLE page — every
+  /// stroke's every point, written out as decimal text. On a page of
+  /// handwriting that is megabytes of text per stroke, built synchronously on
+  /// the UI thread, and the stack keeps a hundred of them: the work per stroke
+  /// and the memory held both grew with the strokes already drawn, which is
+  /// exactly the shape of that report, down to deleting the writing being what
+  /// made it fast again.
+  ///
+  /// A stroke commits as a block of its own (see `_inkUp`), so taking it back
+  /// is removing that block. Naming the id costs the same on an empty page and
+  /// a full one.
+  static const _kAddedBlock = 'addedBlock';
+
+  /// The mirror of [_kAddedBlock]: the block itself, so redo can put it back.
+  /// It carries one stroke, so it is the size of the action and not the page.
+  static const _kRemovedBlock = 'removedBlock';
+
+  void pushAddedBlockUndo(String blockId) {
+    undoSerial++;
+    autoFixRedo = null; // a fresh action ends what could be redone
+    _undo.add(jsonEncode({_kAddedBlock: blockId}));
+    if (_undo.length > 100) _undo.removeAt(0);
+    _redo.clear();
+  }
+
+  /// Visible for tests: how much text the two stacks hold.
+  ///
+  /// The point of [_kAddedBlock] is that a pen lift costs the stroke and not
+  /// the page, and this is the number that says so: a hundred snapshots of a
+  /// page of handwriting are megabytes, a hundred stroke steps are kilobytes.
+  @visibleForTesting
+  int get debugUndoBytes =>
+      _undo.fold(0, (n, e) => n + e.length) +
+      _redo.fold(0, (n, e) => n + e.length);
+
+  static String? _addedOf(String entry) {
+    if (!entry.startsWith('{"$_kAddedBlock"')) return null;
+    return (jsonDecode(entry) as Map<String, dynamic>)[_kAddedBlock] as String?;
+  }
+
+  static Map<String, dynamic>? _removedOf(String entry) {
+    if (!entry.startsWith('{"$_kRemovedBlock"')) return null;
+    return ((jsonDecode(entry) as Map<String, dynamic>)[_kRemovedBlock] as Map?)
+        ?.cast<String, dynamic>();
+  }
+
   /// An undo step for something that happened to the TREE rather than to the
   /// page — deleting a section or a page.
   ///
@@ -13283,6 +13334,20 @@ class AppState extends ChangeNotifier
       }, undo: [..._undo], redo: [..._redo, entry]);
       return;
     }
+    final added = _addedOf(entry);
+    if (added != null) {
+      final b = blocks.where((x) => x.id == added).firstOrNull;
+      if (b == null) {
+        // Gone already (a pull replaced the page): nothing to take back.
+        notifyListeners();
+        return;
+      }
+      // The stroke is the whole of the step, so the mirror step is that one
+      // block — not a snapshot of everything else on the page.
+      _redo.add(jsonEncode({_kRemovedBlock: b.toJson()}));
+      removeBlock(added, recordUndo: false);
+      return;
+    }
     _redo.add(_snapshot());
     _restore(entry);
   }
@@ -13360,6 +13425,14 @@ class AppState extends ChangeNotifier
                     : null;
         if (target != null) await selectPage(target);
       }, undo: [..._undo, entry], redo: [..._redo]);
+      return;
+    }
+    final removed = _removedOf(entry);
+    if (removed != null) {
+      final b = Block.fromJson(removed);
+      addBlock(b, recordUndo: false);
+      // The step that puts it back is the step that takes it away again.
+      _undo.add(jsonEncode({_kAddedBlock: b.id}));
       return;
     }
     _undo.add(_snapshot());

@@ -1120,10 +1120,15 @@ class _PageCanvasState extends State<PageCanvas> {
     // which stroke costs nothing to get right later — and the lasso (INK-7)
     // already gathers what it caught into one block and selects it, which is
     // grouping said out loud instead of inferred from a timer.
-    app.pushUndo();
-    final target = app.addBlock(
-        Block(type: BlockType.ink, x: 0, y: 0, content: {'strokes': []}),
-        recordUndo: false);
+    // **A step that names the stroke, not the page.** `pushUndo` snapshots the
+    // whole page as JSON, which on a page of handwriting is every stroke's
+    // every point: megabytes per pen lift, and a hundred of them kept. This
+    // stroke is a block of its own, so the step only has to name the block.
+    // See [AppState.pushAddedBlockUndo].
+    final target =
+        Block(type: BlockType.ink, x: 0, y: 0, content: {'strokes': []});
+    app.pushAddedBlockUndo(target.id);
+    app.addBlock(target, recordUndo: false);
     (target.content[kStrokesKey] as List).add(w.toJson());
     _refitInkBounds(target);
     app.updateBlock(target);
