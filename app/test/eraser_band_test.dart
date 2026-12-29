@@ -33,7 +33,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:openote/canvas/ink_painter.dart';
 import 'package:openote/canvas/ink_tile_cache.dart';
 import 'package:openote/canvas/page_canvas.dart';
 import 'package:openote/ink/ink_storage.dart';
