@@ -568,6 +568,7 @@ class _PageCanvasState extends State<PageCanvas> {
   /// the first finger of every two-finger gesture would leave a stray mark.
   void _cancelWetStroke() {
     if (_wet != null) setState(() => _wet = null);
+    app.inkActive = false;
   }
 
   bool get _lassoTool => app.tool == Tool.lasso;
@@ -597,6 +598,9 @@ class _PageCanvasState extends State<PageCanvas> {
 
   @override
   void dispose() {
+    // A page left mid-stroke must not leave the app believing the pen is down,
+    // or the autosave would wait for a lift that is never coming.
+    app.inkActive = false;
     HardwareKeyboard.instance.removeHandler(_noteSpace);
     PenButtons.bits.removeListener(_penBitsChanged);
     _eraserAt.dispose();
@@ -849,6 +853,7 @@ class _PageCanvasState extends State<PageCanvas> {
       _gestureErase = true;
       _heldToErase = true;
     });
+    app.inkActive = false;
     app.setPenErasing(true);
     _eraseAt(controller.screenToPage(localPos));
   }
@@ -923,6 +928,10 @@ class _PageCanvasState extends State<PageCanvas> {
       final s = app.inkShape;
       _shape = s == null ? null : (from: pt, kind: s);
     });
+    // **A pen that is down holds the autosave back.** See [AppState.inkActive]:
+    // the save's deflate is tens of milliseconds on a page of handwriting and
+    // it must not land in the middle of the next stroke.
+    app.inkActive = true;
     // A pen, writing freehand: held still, it becomes the eraser.
     if (app.holdToErase &&
         e.kind == PointerDeviceKind.stylus &&
@@ -1069,6 +1078,7 @@ class _PageCanvasState extends State<PageCanvas> {
 
   void _inkUp(PointerUpEvent e) {
     _endHoldToErase();
+    app.inkActive = false;
     _eraseUndoPushed = false;
     _eraseFrom = null;
     _gesturePan = false;
@@ -1125,13 +1135,17 @@ class _PageCanvasState extends State<PageCanvas> {
     // every point: megabytes per pen lift, and a hundred of them kept. This
     // stroke is a block of its own, so the step only has to name the block.
     // See [AppState.pushAddedBlockUndo].
-    final target =
-        Block(type: BlockType.ink, x: 0, y: 0, content: {'strokes': []});
+    //
+    // **Built complete, then added once.** The stroke goes into the block
+    // before the block joins the page, so the commit notifies the page once
+    // instead of once for the block and again for its content — and on a page
+    // of handwriting each notify rebuilds every block on it.
+    final target = Block(type: BlockType.ink, x: 0, y: 0, content: {
+      kStrokesKey: [w.toJson()],
+    });
+    _refitInkBounds(target);
     app.pushAddedBlockUndo(target.id);
     app.addBlock(target, recordUndo: false);
-    (target.content[kStrokesKey] as List).add(w.toJson());
-    _refitInkBounds(target);
-    app.updateBlock(target);
     setState(() => _wet = null);
   }
 

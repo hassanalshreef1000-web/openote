@@ -7213,10 +7213,32 @@ class AppState extends ChangeNotifier
       (b.type == BlockType.file && b.content['mime'] == 'application/pdf');
 
   /// Page-space rectangles of every such box.
-  List<Rect> get documentRects => [
-        for (final b in blocks)
-          if (isDocument(b)) blockRect(b),
-      ];
+  /// Page-space rectangles of every such box.
+  ///
+  /// **Memoised against [_saveRevision], [docRevision] and the page**, because
+  /// the canvas asks for it three times in one build (once for each ink layer)
+  /// and on a page of handwriting each ask was a scan of every block on it.
+  /// Nothing else invalidates it: any change to what is on the page moves one
+  /// of those three numbers.
+  int _docRectsSaveRev = -1;
+  int _docRectsDocRev = -1;
+  String? _docRectsPageId;
+  List<Rect> _docRectsCache = const [];
+
+  List<Rect> get documentRects {
+    if (_docRectsSaveRev == _saveRevision &&
+        _docRectsDocRev == docRevision &&
+        _docRectsPageId == pageId) {
+      return _docRectsCache;
+    }
+    _docRectsSaveRev = _saveRevision;
+    _docRectsDocRev = docRevision;
+    _docRectsPageId = pageId;
+    return _docRectsCache = [
+      for (final b in blocks)
+        if (isDocument(b)) blockRect(b),
+    ];
+  }
 
   /// **Whether [b] sits on top of one of those**, so that what is `auto`
   /// about it should contrast with the document rather than with the page.
@@ -12950,6 +12972,13 @@ class AppState extends ChangeNotifier
   /// a full one.
   static const _kAddedBlock = 'addedBlock';
 
+  /// **True from pen-down to pen-up.**
+  ///
+  /// Read by [_flushSaveOnce], which used to run its encode in the middle of
+  /// whatever was happening 700 ms after the last change. Writing is the one
+  /// thing on this page that cannot wait for it.
+  bool inkActive = false;
+
   /// The mirror of [_kAddedBlock]: the block itself, so redo can put it back.
   /// It carries one stroke, so it is the size of the action and not the page.
   static const _kRemovedBlock = 'removedBlock';
@@ -12967,6 +12996,10 @@ class AppState extends ChangeNotifier
   /// The point of [_kAddedBlock] is that a pen lift costs the stroke and not
   /// the page, and this is the number that says so: a hundred snapshots of a
   /// page of handwriting are megabytes, a hundred stroke steps are kilobytes.
+  /// Visible for tests: whether the page still owes the disk a write.
+  @visibleForTesting
+  bool get debugDirty => _dirty;
+
   @visibleForTesting
   int get debugUndoBytes =>
       _undo.fold(0, (n, e) => n + e.length) +
@@ -14739,6 +14772,9 @@ class AppState extends ChangeNotifier
       do {
         await _flushSaveOnce();
       } while (_dirty &&
+          // A pen that is still down holds the save back; spinning here while
+          // it does would be the stall this exists to avoid.
+          !inkActive &&
           _pageSaveError == null &&
           pageId != null &&
           notebookId != null &&
@@ -14752,6 +14788,15 @@ class AppState extends ChangeNotifier
   Future<void> _flushSaveOnce() async {
     _saveDebounce?.cancel();
     if (!_dirty || pageId == null || notebookId == null) return;
+    // **Never while the pen is down.** The save gathers every stroke drawn in
+    // this session, re-parses them and deflates them at zlib level 9 — tens of
+    // milliseconds on a page of handwriting — and it used to do that on the UI
+    // thread 700 ms after a pause, which on a high-rate pen lands in the middle
+    // of the next stroke. Deferred to the lift instead; see [inkActive].
+    if (inkActive) {
+      _saveDebounce = Timer(const Duration(milliseconds: 700), flushSave);
+      return;
+    }
     // Wait out a pull that is mid-write rather than racing it. See
     // [_applyingPull]; the wait is bounded by the pull, which yields.
     await _applyingPull?.future;
