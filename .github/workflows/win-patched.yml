@@ -16,6 +16,19 @@ jobs:
     defaults:
       run:
         working-directory: app
+    env:
+      # **A pub cache with no hidden segment anywhere in its path.**
+      #
+      # cargokit - the Rust builder inside super_clipboard, which
+      # `super_native_extensions` brings in - runs `resolve_symlinks.ps1` while
+      # CMake configures the plugin. That script walks the plugin's own path
+      # with `Get-Item`, and `Get-Item` skips hidden items unless it is given
+      # `-Force`. AppData is hidden, so a cache under the runner's profile
+      # throws `ObjectNotFound: C:\Users\runneradmin\AppData` and the build
+      # dies before compiling anything. Upstream fix is irondash/cargokit
+      # PR #119, still open, so the workaround is to keep the cache off that
+      # path: D: is the runner's scratch drive and carries no hidden attribute.
+      PUB_CACHE: D:\pubcache
     steps:
       - uses: actions/checkout@v4
 
