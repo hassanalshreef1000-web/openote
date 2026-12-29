@@ -34,6 +34,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/canvas/ink_painter.dart';
+import 'package:openote/canvas/ink_tile_cache.dart';
 import 'package:openote/canvas/page_canvas.dart';
 import 'package:openote/ink/ink_storage.dart';
 import 'package:openote/model/models.dart';
@@ -201,11 +202,13 @@ void main() {
     // InkPainter with no wet stroke; its strokes are what actually gets drawn.
     // A cache that was not invalidated shows up here as a different stroke list
     // from the one the block now holds.
+    // The committed layer is the tile cache's painter now (`InkTileCache`); it
+    // carries the same strokes the layer always did, so the question - does
+    // the screen hold what the document holds - is asked of it in the same way.
     final painters = t
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((w) => w.painter)
-        .whereType<InkPainter>()
-        .where((p) => p.wet == null)
+        .whereType<CommittedInkPainter>()
         .toList();
     expect(painters, isNotEmpty, reason: 'no committed ink layer on the page');
     final drawnPoints = <Offset>[

@@ -8,7 +8,12 @@ import 'dart:ui' as ui;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show
+        ValueListenable,
+        defaultTargetPlatform,
+        kIsWeb,
+        listEquals,
+        TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +32,7 @@ import 'align_guides.dart';
 import 'canvas_controller.dart';
 import 'ink_ops.dart';
 import 'ink_shapes.dart';
+import 'ink_tile_cache.dart';
 import 'media_drop.dart';
 import 'eraser_service.dart';
 import 'ink_painter.dart';
@@ -209,6 +215,28 @@ class _PageCanvasState extends State<PageCanvas> {
   /// listens via `repaint:`). A setState per pointer move rebuilt every
   /// visible block at stylus rate — the "inking feels sluggish" report.
   final ValueNotifier<int> _wetTick = ValueNotifier(0);
+
+  /// **The committed ink, as pictures of itself.** See [InkTileCache]: a pen
+  /// lift stamps the tiles the new stroke reaches instead of re-rasterising
+  /// every stroke on the page, which is what made writing get slower the more
+  /// was already written.
+  final InkTileCache _inkTileCache = InkTileCache();
+
+  /// The strokes the cache's tiles currently reflect, by object identity.
+  /// [_strokesOf] hands back the same objects until a block changes, so this
+  /// is what tells an appended stroke (stamp it) from any other change
+  /// (throw the tiles away).
+  List<Stroke> _tileStrokes = const [];
+
+  String? _tilePageId;
+  int _tileDocRev = -1;
+  double _tileDpr = -1;
+  Color? _tileAutoColor;
+  List<Rect>? _tileDocumentRects;
+
+  /// Zoom re-bakes after the gesture settles, never during it: the tiles are
+  /// GPU-scaled meanwhile, which is blurry for a moment and never stalls.
+  Timer? _zoomSettle;
   bool _eraseUndoPushed = false;
 
   /// Where the eraser last sampled, in page space: the start of the segment the
@@ -601,6 +629,8 @@ class _PageCanvasState extends State<PageCanvas> {
     // A page left mid-stroke must not leave the app believing the pen is down,
     // or the autosave would wait for a lift that is never coming.
     app.inkActive = false;
+    _zoomSettle?.cancel();
+    _inkTileCache.dispose();
     HardwareKeyboard.instance.removeHandler(_noteSpace);
     PenButtons.bits.removeListener(_penBitsChanged);
     _eraserAt.dispose();
@@ -2352,6 +2382,66 @@ class _PageCanvasState extends State<PageCanvas> {
                 .addAll(_strokesOf(b));
           }
         }
+        // **What the committed-ink tiles may still believe.**
+        //
+        // Three things make them wrong, and only one of them is cheap to
+        // handle: a stroke was appended (stamp it), or something that is
+        // already on the page changed — an erase, an undo, a drag's drop, a
+        // recolour — in which case the tiles are thrown away and rebuilt from
+        // the strokes, which is the same work one frame did before this cache
+        // existed. The strokes are compared by OBJECT: [_strokesOf] hands the
+        // same ones back until a block is touched, so an untouched page costs
+        // a length check and an identity check.
+        final inkStyle = InkPainter(const <Stroke>[],
+            autoColor: context.surfaces.textStrong,
+            documentRects: app.documentRects,
+            overDocument: OnoteColors.inkOnDocument);
+        final docRects = app.documentRects;
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        if (_tilePageId != app.pageId ||
+            _tileDocRev != app.docRevision ||
+            _tileAutoColor != inkStyle.autoColor ||
+            // By value: `documentRects` is rebuilt whenever the save revision
+            // moves, which every edit does, and identity would therefore throw
+            // the tiles away on every stroke. The list is a handful of rects.
+            !listEquals(_tileDocumentRects, docRects)) {
+          _tilePageId = app.pageId;
+          _tileDocRev = app.docRevision;
+          _tileAutoColor = inkStyle.autoColor;
+          _tileDocumentRects = docRects;
+          _inkTileCache.invalidateAll();
+          _tileStrokes = const [];
+        }
+        // A monitor change, or a zoom that has settled on a new bucket.
+        if (_tileDpr != dpr) {
+          _tileDpr = dpr;
+          _inkTileCache.setPixelScale(controller.scale * dpr);
+        } else {
+          final want = InkTileCache.quantise(
+              (controller.scale * dpr).clamp(0.25, 12.0));
+          if (want != _inkTileCache.pixelScale) {
+            _zoomSettle?.cancel();
+            _zoomSettle = Timer(const Duration(milliseconds: 150), () {
+              if (mounted) _inkTileCache.setPixelScale(controller.scale * dpr);
+            });
+          }
+        }
+        // Appended, or changed underneath us?
+        var same = _tileStrokes.length <= visibleStrokes.length;
+        for (var i = 0; same && i < _tileStrokes.length; i++) {
+          if (!identical(_tileStrokes[i], visibleStrokes[i])) same = false;
+        }
+        if (!same) {
+          _inkTileCache.invalidateAll();
+          _tileStrokes = const [];
+        }
+        // One new stroke at the end of the paint order: stamp it into the
+        // tiles it reaches, which is the whole of a pen lift's cost.
+        if (visibleStrokes.length == _tileStrokes.length + 1) {
+          _inkTileCache.commitStroke(visibleStrokes.last, inkStyle);
+        }
+        _tileStrokes = List<Stroke>.of(visibleStrokes);
+
         // **Round everything selected while a drawing tool is in hand, not
         // only the handwriting.** A block's own chrome is suppressed under an
         // ink tool (see `BlockView`), so this dashed box is then the only mark
@@ -2486,25 +2576,24 @@ class _PageCanvasState extends State<PageCanvas> {
                         Positioned(
                           left: 0,
                           top: 0,
+                          // **Real bounds, not `Size.zero`.** A zero-sized
+                          // CustomPaint gives its RepaintBoundary nothing to
+                          // cache against, which is the one thing this layer
+                          // exists to get.
+                          width: pageSize.width,
+                          height: pageSize.height,
                           child: IgnorePointer(
                             child: RepaintBoundary(
                               child: CustomPaint(
-                                size: Size.zero,
-                                painter: InkPainter(visibleStrokes,
-                                    moving: movingStrokes,
-                                    movingOffset: app.dragOffset,
-                                    // Only a drag repaints this layer. The wet
-                                    // stroke lives one layer up, so a pen sample
-                                    // no longer re-draws every committed stroke
-                                    // on the page. See the layer below.
-                                    repaint: app.dragOffset,
-                                    // Theme default for "auto" strokes: dark
-                                    // ink on light pages, light ink on dark.
-                                    autoColor: context.surfaces.textStrong,
-                                    // …except where the page is not what is
-                                    // underneath. See [InkPainter.overDocument].
-                                    documentRects: app.documentRects,
-                                    overDocument: OnoteColors.inkOnDocument),
+                                size: pageSize,
+                                painter: CommittedInkPainter(
+                                  cache: _inkTileCache,
+                                  visible: visible,
+                                  strokes: visibleStrokes,
+                                  style: inkStyle,
+                                  moving: movingStrokes,
+                                  movingOffset: app.dragOffset,
+                                ),
                               ),
                             ),
                           ),

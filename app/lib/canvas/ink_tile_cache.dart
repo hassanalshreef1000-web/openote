@@ -408,3 +408,59 @@ class InkTileCache extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// The committed ink layer: the cache's tiles, the strokes of any tile that is
+/// still catching up, and the ink a drag is carrying.
+class CommittedInkPainter extends CustomPainter {
+  CommittedInkPainter({
+    required this.cache,
+    required this.visible,
+    required this.strokes,
+    required this.style,
+    this.moving = const [],
+    this.movingOffset,
+  }) : super(
+            repaint: movingOffset == null
+                ? cache
+                : Listenable.merge([cache, movingOffset]));
+
+  final InkTileCache cache;
+
+  /// The part of the page on screen, in page units.
+  final Rect visible;
+
+  /// Every committed stroke on the page, in paint order.
+  final List<Stroke> strokes;
+
+  /// An empty painter, kept only for its colours: the tile cache draws with
+  /// the same `paintForStroke` the committed layer always did, so a stroke
+  /// cannot change colour by being baked.
+  final InkPainter style;
+
+  final List<Stroke> moving;
+  final ValueListenable<Offset>? movingOffset;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      cache.paintInto(canvas, visible, strokes, style,
+          moving: moving, movingOffset: movingOffset);
+
+  /// What an `auto` stroke of this layer resolves to — the theme's ink, or the
+  /// document's ink where the stroke sits on a picture or a PDF. Asked of the
+  /// layer rather than of [style], whose own stroke list is empty.
+  Color autoFor(Stroke s) => style.autoFor(s);
+
+  @override
+  bool shouldRepaint(covariant CommittedInkPainter old) =>
+      old.cache != cache ||
+      old.visible != visible ||
+      old.moving.length != moving.length ||
+      old.movingOffset != movingOffset ||
+      old.style.autoColor != style.autoColor ||
+      old.style.overDocument != style.overDocument ||
+      !identical(old.style.documentRects, style.documentRects) ||
+      old.strokes.length != strokes.length ||
+      (strokes.isNotEmpty &&
+          (!identical(old.strokes.first, strokes.first) ||
+              !identical(old.strokes.last, strokes.last)));
+}

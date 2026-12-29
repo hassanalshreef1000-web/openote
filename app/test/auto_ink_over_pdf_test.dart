@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openote/canvas/ink_painter.dart';
+import 'package:openote/canvas/ink_tile_cache.dart';
 import 'package:openote/canvas/page_canvas.dart';
 import 'package:openote/model/models.dart';
 import 'package:openote/state/app_state.dart';
@@ -75,10 +76,13 @@ void main() {
         },
       );
 
-  InkPainter painterOf(WidgetTester tester) => tester
+  /// The committed ink layer. It is the tile cache's painter now (see
+  /// `InkTileCache`), which carries the same strokes and the same colour rules
+  /// the layer always did — and it answers `autoFor` for exactly that reason.
+  CommittedInkPainter painterOf(WidgetTester tester) => tester
       .widgetList<CustomPaint>(find.byType(CustomPaint))
       .map((c) => c.painter)
-      .whereType<InkPainter>()
+      .whereType<CommittedInkPainter>()
       .first;
 
   Future<void> drain(WidgetTester tester) async {
