@@ -140,6 +140,15 @@ class InkPainter extends CustomPainter {
     PerfProbe.done(committed ? 'inkCommitted' : 'inkWet', sw);
   }
 
+  /// **The outline of a whole stroke, solved once and kept.**
+  ///
+  /// The one door onto [_outlines] for anything outside this file: the tile
+  /// cache stamps and rebuilds tiles from the same solved paths the painter
+  /// uses, so a rebuild cannot draw ink differently from the stroke it came
+  /// from.
+  static Path? outlineFor(Stroke s) =>
+      s.x.isEmpty ? null : (_outlines[s] ??= _outlineRange(s, 0, s.x.length));
+
   /// **The paint a stroke draws with.** One place, so the settled wet layer,
   /// the live end and the committed layer cannot disagree about the colour,
   /// the opacity or the blend mode of one stroke.
