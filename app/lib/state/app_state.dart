@@ -20,6 +20,7 @@ import '../canvas/canvas_controller.dart';
 import '../canvas/ink_shapes.dart';
 import '../core/engine.dart';
 import '../core/ids.dart';
+import '../core/off_thread.dart';
 import '../core/onote_ffi.dart';
 import '../core/perf_probe.dart';
 import '../core/phone_chrome.dart';
@@ -56,6 +57,7 @@ import '../sync/device_label.dart';
 import '../store/media_gc.dart';
 import '../store/media_store.dart';
 import '../ink/ink_codec.dart';
+import '../ink/ink_codec.dart' show inkMimeType;
 import '../ink/ink_storage.dart';
 import '../sync/materializer.dart';
 import '../sync/earlier_versions.dart';
@@ -14785,6 +14787,77 @@ class AppState extends ChangeNotifier
     }
   }
 
+  /// **A blob reference whose bytes are written but whose hash is not known
+  /// yet.** Only ever inside [_persistInkOffThread], and it must never reach
+  /// the store: the write phase replaces every one of them.
+  static const _kPendingRef = 'pending:';
+
+  /// Where the last ink encode ran: `main` on the UI isolate, the isolate's
+  /// own name inside `offThread`. Read from INSIDE the work, because that is
+  /// the only place `offThreadName` means anything — afterwards the main
+  /// isolate is what is looking.
+  @visibleForTesting
+  static String debugLastInkEncodeWhere = '?';
+
+  /// [InkStorage.persistAll], with its encode off the UI thread.
+  ///
+  /// The expensive half is the deflate — zlib level 9 over every stroke drawn
+  /// this session, measured at 30 to 55 ms on a page of handwriting — and it
+  /// needs nothing from the app: strokes in, bytes out. The other half,
+  /// `putBlob`, writes to the store and records the bytes in the op log, so it
+  /// stays here. The encode therefore runs on an isolate with a placeholder
+  /// where each hash will go, and the placeholders are swapped for the real
+  /// hashes once every write has landed.
+  ///
+  /// If a placeholder survives the swap, this throws: a page saved with a
+  /// reference to bytes that were never written would open with its
+  /// handwriting missing, and a failed save that keeps the page dirty is the
+  /// smaller loss.
+  Future<List<Block>> _persistInkOffThread(String nb) async {
+    final pageBlocks = blocks;
+    final out = await offThread<List<Object>>(() {
+      debugLastInkEncodeWhere = offThreadName;
+      final pending = <Uint8List>[];
+      final persisted = InkStorage.persistAll(pageBlocks, (bytes) {
+        pending.add(bytes);
+        return '$_kPendingRef${pending.length - 1}';
+      });
+      return <Object>[persisted, pending];
+    });
+    final persisted = out[0] as List<Block>;
+    final blobs = out[1] as List<Uint8List>;
+    if (blobs.isEmpty) return persisted;
+    final real = <String, String>{};
+    for (var i = 0; i < blobs.length; i++) {
+      real['$_kPendingRef$i'] = importBlob(nb, blobs[i], inkMimeType);
+    }
+    for (final b in persisted) {
+      final ink = b.content[kInkKey];
+      if (ink is! Map) continue;
+      final base = ink['base'];
+      if (base is String && real.containsKey(base)) {
+        ink['base'] = real[base];
+      }
+      final add = ink['add'];
+      if (add is List) {
+        for (var i = 0; i < add.length; i++) {
+          final h = add[i];
+          if (h is String && real.containsKey(h)) add[i] = real[h];
+        }
+      }
+    }
+    for (final b in persisted) {
+      final ink = b.content[kInkKey];
+      if (ink is! Map) continue;
+      for (final h in [ink['base'], ...?(ink['add'] as List?)]) {
+        if (h is String && h.startsWith(_kPendingRef)) {
+          throw StateError('an ink reference was never written: $h');
+        }
+      }
+    }
+    return persisted;
+  }
+
   Future<void> _flushSaveOnce() async {
     _saveDebounce?.cancel();
     if (!_dirty || pageId == null || notebookId == null) return;
@@ -14834,8 +14907,7 @@ class AppState extends ChangeNotifier
       // the log holding refs it cannot resolve. That is invisible locally and
       // total on another device.
       final revision = _saveRevision;
-      final persisted = InkStorage.persistAll(
-          blocks, (bytes) => importBlob(nb, bytes, inkMimeType));
+      final persisted = await _persistInkOffThread(nb);
       // The engine and recorder must see the same revision even if the user
       // edits mutable blocks while the engine's future is pending.
       final snapshot = jsonDecode(pageMirrorJson(id, persisted, pageProps))
